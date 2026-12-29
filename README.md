@@ -1,0 +1,140 @@
+# Halo
+
+**Une island dynamique et un écran d'accueil pour Android, sans aucune bibliothèque externe.**
+
+[English version](README.en.md) · [Architecture](docs/ARCHITECTURE.md) · [Confidentialité](PRIVACY.md) · [Contribuer](CONTRIBUTING.md)
+
+Halo entoure la caméra avant d'une island animée qui réagit aux appels, aux messages, à la musique ou à la charge. Il propose aussi un écran d'accueil qui se range tout seul, 22 widgets, un habillage de l'écran verrouillé et une photo animée en fond d'écran.
+
+![L'island au repos, en bannière et avec deux activités](docs/images/island.png)
+
+<sub>Les images de cette page sont des rendus de démonstration : noms, messages et titres sont fictifs.</sub>
+
+## Fonctions
+
+### Island
+
+- **Activités prises en charge :** appels, messages avec réponse directe, codes reçus par SMS (bouton « Copier »), musique, navigation, minuteur, chronomètre, enregistrement, transferts de fichiers, charge, batterie faible, écouteurs, réseau, sonnerie, lampe, verrouillage et déverrouillage.
+- **Deux activités à la fois :** la plus importante au centre, l'autre dans une bulle.
+- **Notifications en attente :** l'icône de l'app et un compteur restent visibles jusqu'à ce que tu les marques comme vues.
+- **Panneau rapide :** lampe, sonnerie, concentration, capture, minuteur et verrouillage.
+
+| Geste | Effet |
+|---|---|
+| Toucher | Au repos, ouvre le panneau rapide. Sur une activité en cours, l'agrandit. Sur une alerte, ouvre l'app |
+| Appui long | Au repos ou sur une activité, ouvre le panneau rapide. Sur une alerte, l'agrandit |
+| Glisser vers le bas | Agrandit l'activité, ou ouvre le volet de notifications au repos |
+| Glisser vers le haut | Réduit l'island |
+| Glisser sur le côté | Masque l'activité. Au repos, marque les notifications comme vues |
+
+<img src="docs/images/island-panel.png" alt="Panneau rapide" width="400">
+
+![Activités agrandies](docs/images/island-expanded.png)
+
+### Écran d'accueil
+
+- **9 modèles** qui rangent les apps par thème, avec un retour possible au rangement précédent.
+- **22 widgets :** horloges, heures du monde, météo, actualité, sport, musique, batterie, notes, boutons rapides, boussole…
+- **Widgets des autres apps**, déplaçables et redimensionnables. Les voisins s'écartent pendant le déplacement.
+- **Apparence :** 10 styles d'icônes, 5 docks, 3 matières de widgets et 14 couleurs d'accent.
+
+![Modèles d'écran d'accueil](docs/images/home.png)
+![Widgets](docs/images/widgets.png)
+
+### Écran verrouillé et fond d'écran
+
+Six horloges, les notifications empilées et ta photo animée au réveil de l'écran. Cet habillage se place **devant** le verrouillage d'Android : l'empreinte, le visage ou le code restent obligatoires.
+
+![Horloges de l'écran verrouillé](docs/images/lock.png)
+
+## Compatibilité
+
+| | |
+|---|---|
+| Android | 10 (API 29) ou plus récent |
+| Testé sur | Galaxy S24 Ultra, Android 16 |
+| Prévu pour | Galaxy S20 et suivants, Tecno, et tout appareil à caméra centrée |
+| Interface | Français uniquement |
+
+L'island calcule sa taille à partir du poinçon déclaré par l'écran : il n'y a pas de liste de modèles à tenir à jour. Un essai sur un autre téléphone est la contribution la plus utile du moment.
+
+## Installer
+
+Le projet se compile depuis les sources. Il faut un **JDK 17 ou plus récent** et le **SDK Android 36**.
+
+```bash
+git clone https://github.com/bbasabana/Halo-island.git
+cd Halo-island
+./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+Gradle trouve le SDK par `ANDROID_HOME`, ou par la ligne `sdk.dir=…` du fichier `local.properties`. Sur macOS, `./dev.sh` remplace `./gradlew` et utilise le Java fourni avec Android Studio.
+
+> [!IMPORTANT]
+> La version `release` est signée avec la clé de debug de ta machine. C'est suffisant pour un essai ; il faut une vraie clé avant toute distribution.
+
+### Premier démarrage
+
+1. Ouvre **Halo** et suis « Mise en route ».
+2. Active l'**accessibilité** pour afficher l'island, puis l'**accès aux notifications** pour les appels, les messages et la musique.
+3. Si un réglage est grisé : *Paramètres → Applications → Halo → ⋮ → Autoriser les paramètres restreints*.
+4. Facultatif : choisis Halo comme écran d'accueil. L'onglet « Accueil » permet de revenir à l'ancien à tout moment.
+
+## Autorisations
+
+| Autorisation | Pourquoi |
+|---|---|
+| Service d'accessibilité | Dessiner au-dessus de la barre d'état et de l'écran verrouillé ; capture et verrouillage à ta demande. Le service ne lit pas l'écran (`canRetrieveWindowContent="false"`). |
+| Accès aux notifications | Afficher les appels, les messages et le lecteur en cours |
+| Téléphone | Répondre et refuser depuis l'island |
+| Bluetooth | Afficher la batterie des écouteurs |
+| Ne pas déranger | Changer la sonnerie et le mode concentration |
+| Internet | Widgets actualité, météo et sport, et recherche de villes |
+
+Halo n'a ni compte, ni publicité, ni mesure d'audience. Le détail de ce qui est lu, gardé et envoyé est dans [PRIVACY.md](PRIVACY.md).
+
+## Consommation
+
+Mesures faites le 29 décembre 2026 sur un Galaxy S24 Ultra, accueil affiché et actualité en défilement :
+
+| | |
+|---|---|
+| Processeur | 3,6 % d'un cœur |
+| Mémoire (PSS) | 164 Mo |
+| Taille de l'APK | environ 0,5 Mo |
+
+Les animations permanentes ralentissent puis s'arrêtent quand le téléphone chauffe ou passe en économie d'énergie. Après trois plantages en cinq minutes, Halo démarre en mode sûr, sans island ni widgets tiers.
+
+## Développer
+
+```bash
+./gradlew testDebugUnitTest   # 66 tests, sans téléphone ni émulateur
+./gradlew lintDebug
+```
+
+Le code est en Kotlin et dessine directement sur `Canvas`. La logique vit dans `core/`, sans dépendance à Android, ce qui permet de la tester sur l'ordinateur. Commence par [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), puis [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Limites connues
+
+- L'écran verrouillé d'Android ne peut pas être remplacé, seulement précédé.
+- One UI peut encore afficher ses propres bulles de notification ; Halo propose un raccourci vers le réglage qui les réduit.
+- En paysage, l'island s'efface, sauf pour un appel ou une alarme.
+- Certains sites d'actualité refusent les accès automatiques. Halo ne contourne pas ces protections.
+- Restent à valider sur un vrai appareil : appels et transferts Bluetooth réels, téléphones Tecno, usage prolongé sur batterie.
+
+## Services tiers
+
+| Service | Usage | À savoir |
+|---|---|---|
+| [Open-Meteo](https://open-meteo.com/) | Météo et recherche de villes | Offre gratuite réservée à un usage non commercial, données CC BY 4.0 |
+| [TheSportsDB](https://www.thesportsdb.com/) | Matchs et classements | Clé d'essai publique, limitée |
+| Sites d'actualité | Titres, photos et liens vers l'article | Les contenus appartiennent à leurs éditeurs |
+
+Si tu distribues une version de Halo, vérifie les conditions de chaque service.
+
+## Licence
+
+[Apache 2.0](LICENSE). Les icônes viennent de Material Icons, voir [NOTICE](NOTICE).
+
+Halo est un projet indépendant, sans lien avec Apple, Samsung, Tecno ou Google. Les marques citées appartiennent à leurs propriétaires.

@@ -1,0 +1,18 @@
+# Gradle, Kotlin
+.gradle/
+.kotlin/
+build/
+
+# Configuration propre à chaque poste
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Binaires et clés de signature : jamais dans le dépôt
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+/livraison/

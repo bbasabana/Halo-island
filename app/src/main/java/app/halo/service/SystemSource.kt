@@ -1,0 +1,172 @@
+package app.halo.service
+
+import android.Manifest
+import android.app.NotificationManager
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.*
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import app.halo.Halo
+import app.halo.R
+import app.halo.core.*
+import app.halo.island.IslandController
+import app.halo.island.Torch
+import app.halo.ui.LockActivity
+import app.halo.ui.Tint
+import java.text.DateFormat
+import java.util.Date
+
+/** Événements du téléphone. Tout arrive par rappel du système : aucune interrogation périodique. */
+class SystemSource(private val c: Context, private val onPower: (screenOn: Boolean) -> Unit) {
+    private val audio = c.getSystemService(AudioManager::class.java); private val nm = c.getSystemService(NotificationManager::class.java)
+    private val cm = c.getSystemService(ConnectivityManager::class.java); private val pm = c.getSystemService(PowerManager::class.java)
+    private var screenOn = pm.isInteractive
+    private var ringer = audio.ringerMode; private var dnd = nm.currentInterruptionFilter
+    private var lastLow = 101; private var wasLocked = false
+    private var devicesSeen = false; private var offline = false; private var online = cm.activeNetwork != null
+    private val thermal = PowerManager.OnThermalStatusChangedListener { s -> Halo.ui.post { Halo.thermal = s; onPower(screenOn) } }
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, i: Intent) { runCatching { handle(i) } }
+    }
+
+    private fun handle(i: Intent) {
+        when (i.action) {
+            Intent.ACTION_SCREEN_OFF -> { screenOn = false; onPower(false); LockActivity.arm(c) }
+            Intent.ACTION_DATE_CHANGED -> WidgetRefresh.all(c)
+            Intent.ACTION_SCREEN_ON -> {
+                screenOn = true; onPower(true); wasLocked = Halo.locked
+                if (wasLocked) Halo.post(IslandEvent("lock", Kind.LOCK, "Verrouillé"))
+            }
+            Intent.ACTION_USER_PRESENT -> { Halo.remove("lock"); Halo.post(IslandEvent("lock", Kind.UNLOCK, "Déverrouillé")) }
+            Intent.ACTION_POWER_CONNECTED -> Halo.ui.postDelayed({ charging() }, 700) // laisse le système estimer la durée
+            Intent.ACTION_POWER_DISCONNECTED -> { lastLow = 101; Halo.remove("power") }
+            Intent.ACTION_BATTERY_CHANGED -> battery(i)
+            PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> onPower(screenOn)
+            AudioManager.RINGER_MODE_CHANGED_ACTION -> ringer()
+            NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> focus()
+            Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
+                val on = i.getBooleanExtra("state", false)
+                net(if (on) "Mode avion" else "Mode avion coupé", R.drawable.ic_airplanemode_active, if (on) Tint.ORANGE else Tint.WHITE)
+            }
+            "android.media.VOLUME_CHANGED_ACTION" -> {
+                val s = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1); if (s < 0) return
+                val v = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", 0); if (v == i.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", v)) return
+                Halo.post(IslandEvent("volume", Kind.VOLUME, "Volume", progress = v / audio.getStreamMaxVolume(s).coerceAtLeast(1).toFloat()))
+            }
+        }
+    }
+
+    private fun level(i: Intent) = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+
+    private fun battery(i: Intent) {
+        val pct = level(i); val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        if (pct != Halo.battery || plugged != Halo.plugged) { Halo.battery = pct; Halo.plugged = plugged; Halo.onEngine?.invoke() }
+        if (pct != lastPct) { lastPct = pct; Halo.changed(); WidgetRefresh.battery(c) }
+        if (plugged) return
+        val step = listOf(5, 10, 20).firstOrNull { pct <= it } ?: return
+        if (step < lastLow) {
+            lastLow = step
+            Halo.post(IslandEvent("power", Kind.BATTERY_LOW, "Batterie faible", "$pct % restants", progress = pct / 100f, accent = Tint.RED,
+                actions = listOf(IslandAction("Économie d'énergie", role = Role.NEUTRAL) { IslandController.launch(c, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) })))
+        }
+    }
+
+    private var lastPct = -1
+
+    private fun charging() {
+        val i = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
+        val plug = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0); if (plug == 0) return
+        val pct = level(i); val left = c.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining()
+        val text = when {
+            pct >= 100 -> "Batterie pleine"
+            left > 0 -> "Pleine à ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(System.currentTimeMillis() + left))}"
+            plug == BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Charge sans fil"
+            else -> "Branché"
+        }
+        Halo.post(IslandEvent("power", Kind.CHARGING, "En charge", text, progress = pct / 100f,
+            actions = listOf(IslandAction("Batterie") { IslandController.launch(c, Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) })))
+    }
+
+    private fun ringer() {
+        val m = audio.ringerMode; if (m == ringer) return; ringer = m
+        val (t, icon, col) = when (m) {
+            AudioManager.RINGER_MODE_SILENT -> Triple("Silencieux", R.drawable.ic_volume_off, Tint.RED)
+            AudioManager.RINGER_MODE_VIBRATE -> Triple("Vibreur", R.drawable.ic_vibration, Tint.ORANGE)
+            else -> Triple("Sonnerie", R.drawable.ic_notifications, Tint.WHITE)
+        }
+        Halo.post(IslandEvent("ringer", Kind.RINGER, t, accent = col, payload = icon))
+    }
+
+    private fun focus() {
+        val f = nm.currentInterruptionFilter; val was = dnd > NotificationManager.INTERRUPTION_FILTER_ALL; val on = f > NotificationManager.INTERRUPTION_FILTER_ALL; dnd = f
+        if (was != on) Halo.post(IslandEvent("focus", Kind.FOCUS, if (on) "Activé" else "Désactivé", accent = if (on) Tint.INDIGO else Tint.GREY))
+    }
+
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
+            if (!devicesSeen) { devicesSeen = true; return } // premier appel : appareils déjà là
+            val dev = added.firstOrNull { it.isSink && it.type in EXTERNAL } ?: return
+            val wired = dev.type !in WIRELESS
+            val pct = if (wired) -1 else batteryOf(dev.address)
+            Halo.post(IslandEvent("audio", Kind.BLUETOOTH, dev.productName?.toString().takeUnless { it.isNullOrBlank() || it == Build.MODEL } ?: "Écouteurs", if (wired) "Branché" else "Connecté",
+                progress = if (pct in 0..100) pct / 100f else -1f, accent = if (pct >= 0) Tint.GREEN else 0, payload = R.drawable.ic_headphones))
+        }
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) { if (removed.any { it.isSink && it.type in EXTERNAL }) Halo.remove("audio") }
+    }
+
+    private fun batteryOf(address: String): Int {
+        if (Build.VERSION.SDK_INT >= 31 && c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return -1
+        return runCatching {
+            val dev = c.getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice(address)
+            BluetoothDevice::class.java.getMethod("getBatteryLevel").invoke(dev) as Int
+        }.getOrDefault(-1)
+    }
+
+    private fun net(t: String, icon: Int, col: Int) = Halo.post(IslandEvent("net", Kind.NETWORK, t, accent = col, payload = icon))
+    private val lost = Runnable { if (!online && !offline) { offline = true; if (screenOn) net("Hors ligne", R.drawable.ic_wifi_off, Tint.ORANGE) } }
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(n: Network) {
+            val wifi = cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            Halo.ui.post { online = true; Halo.ui.removeCallbacks(lost); if (offline) { offline = false; if (screenOn) net(if (wifi) "Wi-Fi" else "En ligne", R.drawable.ic_wifi, Tint.GREEN) } }
+        }
+        // Une bascule Wi-Fi → 4G ne dure que quelques secondes : on ne la signale pas.
+        override fun onLost(n: Network) { Halo.ui.post { online = false; Halo.ui.removeCallbacks(lost); Halo.ui.postDelayed(lost, 4000) } }
+    }
+
+    fun start() {
+        val f = IntentFilter().apply {
+            listOf(Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT, Intent.ACTION_DATE_CHANGED, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED, Intent.ACTION_BATTERY_CHANGED,
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, AudioManager.RINGER_MODE_CHANGED_ACTION, NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED,
+                "android.media.VOLUME_CHANGED_ACTION").forEach(::addAction)
+        }
+        if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(receiver, f, Context.RECEIVER_EXPORTED) else c.registerReceiver(receiver, f)
+        audio.registerAudioDeviceCallback(devices, Halo.ui)
+        runCatching { c.getSystemService(CameraManager::class.java).registerTorchCallback(Torch.callback, Halo.ui) }
+        runCatching { cm.registerDefaultNetworkCallback(network) }
+        runCatching { pm.addThermalStatusListener(thermal) }
+        onPower(screenOn)
+    }
+
+    fun stop() {
+        runCatching { c.unregisterReceiver(receiver) }; audio.unregisterAudioDeviceCallback(devices); Halo.ui.removeCallbacks(lost)
+        runCatching { c.getSystemService(CameraManager::class.java).unregisterTorchCallback(Torch.callback) }
+        runCatching { cm.unregisterNetworkCallback(network) }; runCatching { pm.removeThermalStatusListener(thermal) }
+    }
+
+    private companion object {
+        val WIRELESS = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 26 /* BLE_HEADSET */, 27 /* BLE_SPEAKER */)
+        val EXTERNAL = WIRELESS + setOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET)
+    }
+}
