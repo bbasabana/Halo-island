@@ -30,7 +30,7 @@ object Web {
     @Volatile var silent: Set<String> = emptySet(); private set
     private val weather = HashMap<String, Weather>(); private val sport = HashMap<Int, Sport>()
     private val tried = HashMap<String, Long>(); private val busy = HashSet<String>()
-    private val pics = object : LruCache<String, Bitmap>(7 * 1024) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount / 1024 + 1 }
+    private val pics = object : LruCache<String, Bitmap>(10 * 1024) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount / 1024 + 1 }
     private val net = ThreadPoolExecutor(3, 3, 8, TimeUnit.SECONDS, LinkedBlockingQueue()) { r -> Thread(r, "halo-net").apply { priority = Thread.MIN_PRIORITY } }.apply { allowCoreThreadTimeOut(true) }
     private const val FRESH = 30 * 60_000L; private const val RETRY = 2 * 60_000L; private const val MAX = 1_500_000
     private val dir get() = File(Halo.app.cacheDir, "web").apply { mkdirs() }
@@ -71,9 +71,9 @@ object Web {
         val live = items.filter(::online); if (live.isEmpty()) return
         if (!restored) { restored = true; restore(live); return }
         for (w in live) when (w.type) {
-            WidgetType.NEWS -> job("news", newsAt, force) { val l = loadNews(); if (l.isEmpty()) null else { save("news2", l.joinToString("\n") { n -> listOf(n.title, n.link, n.time, n.image, n.source).joinToString("\t") }); { news = l; newsAt = System.currentTimeMillis() } } }
-            WidgetType.WEATHER, WidgetType.BIGDATE -> { val c = city(w); job("w" + c.name, weather[c.name]?.at ?: 0, force) { val raw = loadWeather(c); val v = parseWeather(raw, System.currentTimeMillis()); save("w" + c.name, raw); { weather[c.name] = v } } }
-            WidgetType.SPORT -> { val id = Leagues.of(w.opt).first; job("s$id", sport[id]?.at ?: 0, force) { val raw = loadSport(id); val v = parseSport(raw, System.currentTimeMillis()); save("s$id", raw.toString()); { sport[id] = v } } }
+            WidgetType.NEWS -> job("news", newsAt, force) { val l = loadNews(); if (l.isEmpty()) null else { save("news3", l.joinToString("\n") { n -> listOf(n.title, n.link, n.time, n.image, n.source, n.text).joinToString("\t") }); { news = l; newsAt = System.currentTimeMillis() } } }
+            WidgetType.WEATHER, WidgetType.BIGDATE -> for (c in towns(w)) job("w" + c.name, weather[c.name]?.at ?: 0, force) { val raw = loadWeather(c); val v = parseWeather(raw, System.currentTimeMillis()); save("w" + c.name, raw); { weather[c.name] = v } }
+            WidgetType.SPORT -> for ((id, _) in Leagues.many(w.opt)) job("s$id", sport[id]?.at ?: 0, force) { val raw = loadSport(id); val v = parseSport(raw, System.currentTimeMillis()); save("s$id", raw.toString()); { sport[id] = v } }
             else -> {}
         }
     }
@@ -82,7 +82,9 @@ object Web {
     private fun sky(w: WidgetItem) = w.type == WidgetType.WEATHER || w.type == WidgetType.BIGDATE && (w.opt.toIntOrNull() ?: 0) == 0
     private fun online(w: WidgetItem) = w.type.online || sky(w)
 
-    fun city(w: WidgetItem) = if (w.type == WidgetType.BIGDATE) Cities.local() else city(w.opt)
+    private fun towns(w: WidgetItem) = if (w.type == WidgetType.BIGDATE) listOf(Cities.local()) else cities(w.opt)
+    /** Villes d'un widget météo : celles choisies, sinon la ville du téléphone. */
+    fun cities(opt: String) = ClockOpt.decode(opt).cities.mapNotNull(Cities::of).take(4).ifEmpty { listOf(Cities.local()) }
     fun city(opt: String) = ClockOpt.decode(opt).cities.firstOrNull()?.let(Cities::of) ?: Cities.local()
 
     private fun save(k: String, s: String) { runCatching { file(k).writeText(s) } }
@@ -90,9 +92,9 @@ object Web {
     /** Au démarrage : on montre tout de suite les dernières informations, puis on les rafraîchit. */
     private fun restore(live: List<WidgetItem>) = net.execute {
         fun <T> old(k: String, f: (String, Long) -> T): T? = runCatching { val x = file(k); if (x.exists()) f(x.readText(), x.lastModified()) else null }.getOrNull()
-        val n = old("news2") { s, t -> s.lines().mapNotNull { l -> l.split('\t').takeIf { it.size == 5 }?.let { News(it[0], it[1], it[2].toLong(), it[3], it[4]) } } to t }
-        val w = live.filter(::sky).map(::city).mapNotNull { c -> old("w" + c.name, ::parseWeather)?.let { c.name to it } }
-        val s = live.filter { it.type == WidgetType.SPORT }.map { Leagues.of(it.opt).first }.mapNotNull { id -> old("s$id") { r, t -> parseSport(JSONObject(r), t) }?.let { id to it } }
+        val n = old("news3") { s, t -> s.lines().mapNotNull { l -> l.split('\t').takeIf { it.size == 6 }?.let { News(it[0], it[1], it[2].toLong(), it[3], it[4], it[5]) } } to t }
+        val w = live.filter(::sky).flatMap(::towns).distinct().mapNotNull { c -> old("w" + c.name, ::parseWeather)?.let { c.name to it } }
+        val s = live.filter { it.type == WidgetType.SPORT }.flatMap { Leagues.many(it.opt) }.map { it.first }.distinct().mapNotNull { id -> old("s$id") { r, t -> parseSport(JSONObject(r), t) }?.let { id to it } }
         // Images de plus de dix jours : supprimées de ce cache, qui n'appartient qu'à Halo.
         runCatching { dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 10 * 86_400_000L }?.forEach { it.delete() } }
         Halo.ui.post { if (n != null) { news = n.first; newsAt = n.second }; weather.putAll(w); sport.putAll(s); Halo.changed(); refresh(live) }
@@ -114,13 +116,13 @@ object Web {
         val name = Feeds.name(host)
         Feeds.site(host)?.feed?.takeIf { it.isNotEmpty() }?.let { return Feeds.rss(text(it), name) }
         if (host != "radiookapi.net" && host != "depeche.cd") runCatching {
-            val a = org.json.JSONArray(text("https://$host/wp-json/wp/v2/posts?per_page=6&_embed=wp:featuredmedia&_fields=title,link,date_gmt,_links.wp:featuredmedia,_embedded.wp:featuredmedia"))
+            val a = org.json.JSONArray(text("https://$host/wp-json/wp/v2/posts?per_page=6&_embed=wp:featuredmedia&_fields=title,link,date_gmt,excerpt,_links.wp:featuredmedia,_embedded.wp:featuredmedia"))
             val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
             val l = (0 until a.length()).mapNotNull { i ->
                 val o = a.getJSONObject(i); val m = o.optJSONObject("_embedded")?.optJSONArray("wp:featuredmedia")?.optJSONObject(0); val s = m?.optJSONObject("media_details")?.optJSONObject("sizes")
-                val pic = listOf("medium", "thumbnail", "medium_large").firstNotNullOfOrNull { s?.optJSONObject(it)?.optString("source_url")?.takeIf(String::isNotEmpty) } ?: m?.optString("source_url").orEmpty()
+                val pic = listOf("medium_large", "large", "medium", "thumbnail").firstNotNullOfOrNull { s?.optJSONObject(it)?.optString("source_url")?.takeIf(String::isNotEmpty) } ?: m?.optString("source_url").orEmpty()
                 val link = Feeds.https(o.optString("link")); val title = Feeds.plain(o.getJSONObject("title").getString("rendered"))
-                if (link.isEmpty() || title.isEmpty()) null else News(title, link, f.parse(o.getString("date_gmt"))!!.time, Feeds.https(pic), name)
+                if (link.isEmpty() || title.isEmpty()) null else News(title, link, f.parse(o.getString("date_gmt"))!!.time, Feeds.https(pic), name, Feeds.digest(o.optJSONObject("excerpt")?.optString("rendered").orEmpty()))
             }
             if (l.isNotEmpty()) return l
         }
@@ -157,7 +159,7 @@ object Web {
     private fun loadSport(id: Int): JSONObject {
         val b = "https://www.thesportsdb.com/api/v1/json/123/"; val now = Calendar.getInstance()
         fun part(u: String) = runCatching { JSONObject(text(b + u)) }.getOrDefault(JSONObject())
-        val o = JSONObject().put("next", part("eventsnextleague.php?id=$id")).put("last", part("eventspastleague.php?id=$id")).put("table", part("lookuptable.php?l=$id&s=" + if (id == 4429) "2026" else Leagues.season(now[Calendar.YEAR], now[Calendar.MONTH] + 1)))
+        val o = JSONObject().put("next", part("eventsnextleague.php?id=$id")).put("last", part("eventspastleague.php?id=$id")).put("table", part("lookuptable.php?l=$id&s=" + if (id == 4429) "2026" else if (id == 4496) "2025" else Leagues.season(now[Calendar.YEAR], now[Calendar.MONTH] + 1)))
         check(listOf("next", "last").any { o.getJSONObject(it).optJSONArray("events") != null } || o.getJSONObject("table").optJSONArray("table") != null); return o
     }
 

@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import app.halo.Note
+import app.halo.Prefs
 import app.halo.R
 import app.halo.core.*
 import app.halo.ui.*
@@ -120,7 +121,8 @@ class IslandView(context: Context) : View(context) {
             Mode.BANNER -> if (slim(e!!.kind)) {
                 val side = maxOf(geo.pillH * 0.9f, if (e.kind == Kind.VOLUME) 64f else ink.measure(e.title, 12.5f, Fonts.semibold) / d + 22f)
                 Triple((side * 2 + geo.pillH + 6).coerceAtMost(geo.bannerW), geo.pillH + 2, geo.pillH / 2 + 1)
-            } else Triple(geo.bannerW, geo.bannerH, minOf(geo.bannerH / 2, 40f))
+            } else if (e.kind == Kind.CHARGING) (geo.bannerH + 22f).let { Triple(geo.bannerW, it, minOf(it / 2, 46f)) }
+            else Triple(geo.bannerW, geo.bannerH, minOf(geo.bannerH / 2, 40f))
             Mode.EXPANDED -> {
                 e!!
                 val top = geo.contentTop
@@ -193,7 +195,7 @@ class IslandView(context: Context) : View(context) {
         when {
             // Au repos : un souffle de temps en temps, et rien entre deux.
             scene.s.mode == Mode.IDLE -> if (ambientMs > 0 && !hidePill) { val t = SystemClock.uptimeMillis() - pulseAt; postDelayed(wake, if (t < PULSE_MS) 16 else PULSE_EVERY - t) }
-            lively && SystemClock.uptimeMillis() - born < 1600 -> postInvalidateOnAnimation()
+            lively && SystemClock.uptimeMillis() - born < (if (e!!.kind == Kind.CHARGING && ambientMs > 0) e.kind.ttl + 400 else 1600) -> postInvalidateOnAnimation()
             (bars || lively) && ambientMs > 0 && scene.s.mode != Mode.HUB -> postDelayed(wake, ambientMs)
             shownEvents.any { timed(it) && !it.paused } || scene.s.mode == Mode.EXPANDED && bars -> postDelayed(wake, 1000 - System.currentTimeMillis() % 1000 + 4)
         }
@@ -213,7 +215,7 @@ class IslandView(context: Context) : View(context) {
         edge.alpha = (lerp(44f, 31f, big) * alpha).toInt(); c.drawPath(body, edge)
 
         val ev = scene.s.main
-        if (big > 0 && ev != null && scene.s.mode != Mode.HUB) halo(c, cx, top, bw, bh, tint(ev), big)
+        if (big > 0 && ev != null && scene.s.mode != Mode.HUB && ev.kind != Kind.CHARGING) halo(c, cx, top, bw, bh, tint(ev), big)
         c.save(); c.clipPath(body)
         hits.clear()
         old?.let { if (mix < 0.5f) content(c, it, cx, top, bw, bh, 1f - mix * 2f, false) }
@@ -284,6 +286,11 @@ class IslandView(context: Context) : View(context) {
         val cy = h / 2; val lx = -w / 2 + h * 0.52f; val rx = w / 2 - h * 0.52f; val r = h * 0.2f
         val k = ((SystemClock.uptimeMillis() - pulseAt) / PULSE_MS.toFloat()).coerceIn(0f, 1f); val beat = sin(k * Math.PI.toFloat())
         if (apps.isNotEmpty()) { waiting(c, lx, rx, cy, h, beat); return }
+        val theme = Prefs.motif
+        if (theme > 0) {
+            val g = h * 0.27f * (1f + 0.1f * beat); val m = app.halo.Halo
+            Motif.network(c, ink, lx + h * 0.12f, cy, g, m.signal, theme); Motif.battery(c, ink, rx - h * (if (theme == 1) 0.2f else 0.1f), cy, g, m.battery, m.plugged, theme); return
+        }
         spin.setRotate(420f * ease(k)); auraColors.setLocalMatrix(spin); aura.shader = auraColors
         c.save(); c.translate(lx, cy)
         aura.strokeWidth = h * 0.16f; aura.alpha = (70 * beat).toInt(); c.drawCircle(0f, 0f, r * (1f + 0.45f * beat), aura)
@@ -376,6 +383,7 @@ class IslandView(context: Context) : View(context) {
     }
 
     private fun banner(c: Canvas, e: IslandEvent, w: Float, h: Float, live: Boolean) {
+        if (e.kind == Kind.CHARGING) { val m = Prefs.motif; ChargeArt.draw(c, ink, w, h, geo.cameraBottom * d, (SystemClock.uptimeMillis() - born) / 1000f, e.progress.coerceAtLeast(0f), e.text, Prefs.chargeStyle, Motif.accent(m)); return }
         val cy = h / 2 + geo.cameraBottom * d * 0.2f; val s = 44 * d; val t = (SystemClock.uptimeMillis() - born) / 1000f
         val lx = -w / 2 + 18 * d + s / 2
         val pulse = if ((e.kind == Kind.CALL_INCOMING || e.kind == Kind.ALARM || e.kind == Kind.BLUETOOTH) && t > 0.25f) 1f + 0.05f * sin(t * 6f) else 1f

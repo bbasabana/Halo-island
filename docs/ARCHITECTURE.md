@@ -31,7 +31,7 @@ Les sources traduisent ce qui se passe dans le téléphone en `IslandEvent`. Le 
 | `island/` | Dessin de l'island et gestes |
 | `service/` | Services Android, sources d'événements, minuteur, réseau, widgets pour les autres écrans d'accueil |
 | `home/` | Écran d'accueil, bibliothèque d'apps, icônes, widgets |
-| `ui/` | Réglages, écran verrouillé, outils de dessin partagés |
+| `ui/` | Réglages, écran verrouillé, écran de veille, thèmes et animations de charge, outils de dessin partagés |
 | `wallpaper/` | Photo animée |
 
 `Halo.kt` contient l'état partagé (`Halo`) et les réglages (`Prefs`).
@@ -84,7 +84,7 @@ One UI déclare la barre d'état absente pour les fenêtres placées au-dessus d
 - HTTPS obligatoire, y compris après une redirection.
 - Taille des réponses plafonnée, délais courts.
 - Une seule tâche par sujet, au plus toutes les 30 minutes (2 après un échec).
-- Images réduites, dans un cache de 7 Mo.
+- Images réduites, dans un cache de 10 Mo.
 
 Les sites WordPress passent par leur API REST, avec le flux RSS en secours. Les médias internationaux ont une adresse de flux déclarée dans `Feeds.sites`. L'analyse est dans `core/Feeds.kt`, donc testée sans réseau.
 
@@ -96,6 +96,8 @@ Les sites WordPress passent par leur API REST, avec le flux RSS en secours. Les 
 | Chauffe modérée (niveau 2) | Animations à 5 images par seconde, actualité et fond figés |
 | Chauffe forte (niveau 3 et plus) | Animations permanentes arrêtées, boussole coupée |
 | Trois plantages en cinq minutes | Mode sûr : ni island, ni widgets tiers, ni écran verrouillé Halo |
+
+L'écran de veille (`ui/Standby.kt`) suit ses propres règles : 25 images par seconde au plus, 12 si le téléphone tiédit (niveau 1), image fixe sans courant, en économie d'énergie ou dès le niveau 2. Après trois minutes, il ne bouge plus que quinze secondes par minute.
 
 Les niveaux sont ceux de `PowerManager`. Les règles sont dans `core/CrashGuard.kt`.
 

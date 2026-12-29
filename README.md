@@ -8,7 +8,7 @@
 
 Android 10 ou plus récent · environ 0,5 Mo · [toutes les versions](https://github.com/bbasabana/Halo-island/releases)
 
-Halo entoure la caméra avant d'une island animée qui réagit aux appels, aux messages, à la musique ou à la charge. Il propose aussi un écran d'accueil qui se range tout seul, 22 widgets, un habillage de l'écran verrouillé et une photo animée en fond d'écran.
+Halo entoure la caméra avant d'une island animée qui réagit aux appels, aux messages, à la musique ou à la charge. Il propose aussi un écran d'accueil qui se range tout seul, 22 widgets, un habillage de l'écran verrouillé, un écran de veille animé et une photo animée en fond d'écran.
 
 ![L'island au repos, en bannière et avec deux activités](docs/images/island.png)
 
@@ -35,21 +35,49 @@ Halo entoure la caméra avant d'une island animée qui réagit aux appels, aux m
 
 ![Activités agrandies](docs/images/island-expanded.png)
 
+### Batterie et réseau à ton image
+
+Dans *Halo → Island → Batterie et réseau*, choisis ton univers : Classique, Informatique, Sport, Culture ou Mon pays. Les icônes apparaissent dans l'island au repos ; la batterie se vide et passe au rouge à partir de 20 %.
+
+![Les cinq thèmes de batterie et de réseau](docs/images/battery-themes.png)
+
+**Mon pays** prend le pays du fuseau horaire du téléphone, sans localisation. Touche son nom pour en choisir un autre : la recherche couvre tous les pays. Le drapeau entoure la batterie et ses couleurs passent aux barres du réseau.
+
+![Le thème Mon pays avec seize drapeaux](docs/images/battery-countries.png)
+
+### Animation de charge
+
+Liquide, Énergie ou Orbite, avec le pourcentage et l'heure de fin. La couleur suit le thème choisi. Le réglage est dans *Halo → Island → Quand tu branches le chargeur*.
+
+![Les trois animations de charge](docs/images/charging.png)
+
 ### Écran d'accueil
 
 - **9 modèles** qui rangent les apps par thème, avec un retour possible au rangement précédent.
 - **22 widgets :** horloges, heures du monde, météo, actualité, sport, musique, batterie, notes, boutons rapides, boussole…
+- **Actualité :** grande photo, magazine ou liste. Toucher un article ouvre une fenêtre de lecture avec le résumé fourni par le site ; on passe d'un article à l'autre en glissant, et « Lire la suite » ouvre le site.
+- **Météo :** jusqu'à 4 villes par widget, même en miniature.
+- **Sport :** 14 compétitions, jusqu'à 4 par widget, qui défilent.
 - **Widgets des autres apps**, déplaçables et redimensionnables. Les voisins s'écartent pendant le déplacement.
 - **Apparence :** 10 styles d'icônes, 5 docks, 3 matières de widgets et 14 couleurs d'accent.
 
 ![Modèles d'écran d'accueil](docs/images/home.png)
 ![Widgets](docs/images/widgets.png)
+![Actualité, météo et sport](docs/images/live-widgets.png)
 
 ### Écran verrouillé et fond d'écran
 
 Six horloges, les notifications empilées et ta photo animée au réveil de l'écran. Cet habillage se place **devant** le verrouillage d'Android : l'empreinte, le visage ou le code restent obligatoires.
 
 ![Horloges de l'écran verrouillé](docs/images/lock.png)
+
+### Écran de veille
+
+Trois animations sur fond noir (Soie, Galaxie, Sphère) avec l'heure, la météo, la batterie, le prochain réveil et le **nombre** de notifications, jamais leur contenu.
+
+Il utilise l'écran de veille d'Android, qui se lance pendant la charge : *Halo → Écran → Activer*. Le mouvement est continu pendant trois minutes, puis dure quinze secondes par minute. Il s'arrête sans courant, en économie d'énergie ou si le téléphone chauffe. L'affichage se décale de quelques pixels chaque minute pour ne pas marquer l'écran.
+
+![Écran de veille](docs/images/standby.png)
 
 ## Compatibilité
 
@@ -108,13 +136,15 @@ Halo n'a ni compte, ni publicité, ni mesure d'audience. Le détail de ce qui es
 
 ## Consommation
 
-Mesures faites le 29 décembre 2026 sur un Galaxy S24 Ultra, accueil affiché et actualité en défilement :
+Mesures faites le 29 décembre 2026 sur un Galaxy S24 Ultra, accueil affiché et actualité en défilement (version 1.0) :
 
 | | |
 |---|---|
 | Processeur | 3,6 % d'un cœur |
 | Mémoire (PSS) | 164 Mo |
 | Taille de l'APK | environ 0,5 Mo |
+
+L'écran de veille (version 1.1, style Soie) utilise environ 30 % d'un cœur pendant que l'animation bouge, téléphone branché. Entre deux mouvements, rien n'est redessiné avant la minute suivante.
 
 Les animations permanentes ralentissent puis s'arrêtent quand le téléphone chauffe ou passe en économie d'énergie. Après trois plantages en cinq minutes, Halo démarre en mode sûr, sans island ni widgets tiers.
 
@@ -143,6 +173,7 @@ Le code est en Kotlin et dessine directement sur `Canvas`. La logique vit dans `
 ## Limites connues
 
 - L'écran verrouillé d'Android ne peut pas être remplacé, seulement précédé.
+- Les icônes de la barre d'état et l'Always On Display appartiennent au système : Halo ne peut pas les modifier.
 - One UI peut encore afficher ses propres bulles de notification ; Halo propose un raccourci vers le réglage qui les réduit.
 - En paysage, l'island s'efface, sauf pour un appel ou une alarme.
 - Certains sites d'actualité refusent les accès automatiques. Halo ne contourne pas ces protections.

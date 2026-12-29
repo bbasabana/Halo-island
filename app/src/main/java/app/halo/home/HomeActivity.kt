@@ -120,7 +120,7 @@ class HomeActivity : Activity(), HomeView.Host {
 
     override fun onPause() { super.onPause(); home.resumed = false; wasLocked = Halo.locked || !getSystemService(android.os.PowerManager::class.java).isInteractive }
 
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.hasCategory(Intent.CATEGORY_HOME)) { closeMenu(); closeSheet(); closeLibrary(); home.home() }; if (i.getBooleanExtra("widgets", false)) home.postDelayed({ widgetSheet(); val at = i.getIntExtra("at", 0); if (at > 0) home.postDelayed({ ((sheet as? ViewGroup)?.getChildAt(0) as? ScrollView)?.scrollTo(0, dp(at)) }, 900) }, 350) }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.hasCategory(Intent.CATEGORY_HOME)) { closeMenu(); closeSheet(); closeLibrary(); home.home() }; if (i.hasExtra("read")) home.more.articles("").let { l -> l.getOrNull(i.getIntExtra("read", 0))?.let { n -> home.postDelayed({ read(l, n) }, 500) } }; if (i.getBooleanExtra("widgets", false)) home.postDelayed({ widgetSheet(); val at = i.getIntExtra("at", 0); if (at > 0) home.postDelayed({ ((sheet as? ViewGroup)?.getChildAt(0) as? ScrollView)?.scrollTo(0, dp(at)) }, 900) }, 350) }
 
     @Deprecated("Deprecated in Java") override fun onBackPressed() { back() }
     private fun back() { when { menu != null -> closeMenu(); sheet != null -> closeSheet(); home.editing -> home.editing = false; progress > 0 -> closeLibrary(); else -> home.home() } }
@@ -161,9 +161,10 @@ class HomeActivity : Activity(), HomeView.Host {
             WidgetType.BATTERY -> go(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
             WidgetType.SYSTEM -> go(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
             WidgetType.BIGDATE, WidgetType.WEEK -> go(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR))
-            WidgetType.WEATHER, WidgetType.SPORT -> { Web.refresh(listOf(item), true); toast(if (Web.online(this)) "Mise à jour…" else "Pas de connexion") }
+            WidgetType.WEATHER -> { Web.refresh(listOf(item)); clockSheet(item.id) }
+            WidgetType.SPORT -> if (home.more.sportRefresh(box, x, y)) { Web.refresh(listOf(item), true); toast(if (Web.online(this)) "Mise à jour…" else "Pas de connexion") } else if (y < box.top + 46 * d && Leagues.picks(item.opt).size > 1) home.turnNews() else styleSheet(item.id)
             WidgetType.NEWS -> if (home.more.newsRefresh(box, x, y)) { Web.refresh(listOf(item), true); toast(if (Web.online(this)) "Mise à jour…" else "Pas de connexion") }
-                else if (y < home.more.newsRows(box).first().top) home.turnNews() else home.more.newsAt(box, item.opt, x, y)?.let { go(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it.link))) }
+                else if (y < home.more.newsRows(box, item.opt).first().top) home.turnNews() else home.more.newsAt(box, item.opt, x, y)?.let { read(home.more.articles(item.opt), it) }
             WidgetType.TOGGLE -> when (item.opt.toIntOrNull() ?: 0) {
                 1 -> go(Intent(android.provider.Settings.Panel.ACTION_WIFI)); 2 -> go(Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY)); 3 -> go(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); else -> app.halo.island.Torch.toggle(this)
             }
@@ -250,9 +251,9 @@ class HomeActivity : Activity(), HomeView.Host {
         if (!fromLibrary && folderId == null) {
             if (item is WidgetItem) when (item.type) {
                 WidgetType.CLOCK, WidgetType.DIGITAL, WidgetType.CITIES, WidgetType.DUO -> row("Style et ville", R.drawable.ic_schedule) { clockSheet(item.id) }
-                WidgetType.WEATHER -> row("Choisir la ville", R.drawable.ic_location_on) { clockSheet(item.id) }
-                WidgetType.NEWS -> { row("Congo, Afrique ou monde", R.drawable.ic_public) { styleSheet(item.id) }; row("Choisir les sites", R.drawable.ic_newspaper) { newsSheet() } }
-                WidgetType.SPORT -> row("Choisir le championnat", R.drawable.ic_sports_soccer) { styleSheet(item.id) }
+                WidgetType.WEATHER -> row("Choisir les villes", R.drawable.ic_location_on) { clockSheet(item.id) }
+                WidgetType.NEWS -> { row("Style et rubrique", R.drawable.ic_public) { styleSheet(item.id) }; row("Choisir les sites", R.drawable.ic_newspaper) { newsSheet() } }
+                WidgetType.SPORT -> row("Choisir les championnats", R.drawable.ic_sports_soccer) { styleSheet(item.id) }
                 WidgetType.APPS -> row("Choisir les apps", R.drawable.ic_tune) { appsSheet(item.id) }
                 WidgetType.NOTE -> row("Écrire", R.drawable.ic_edit_note) { noteSheet(item.id) }
                 WidgetType.PHOTO, WidgetType.BIGDATE, WidgetType.QUOTE, WidgetType.TOGGLE -> row("Changer le style", R.drawable.ic_tune) { styleSheet(item.id) }
@@ -329,7 +330,7 @@ class HomeActivity : Activity(), HomeView.Host {
         val groups = listOf(
             "Heure et date" to listOf(p(WidgetType.DUO, "0;", "Deux villes"), p(WidgetType.DUO, "5;", "Deux villes, jour et nuit"), p(WidgetType.CLOCK, "5;", "Rouleau"), p(WidgetType.CLOCK, "7;", "Empilée"), p(WidgetType.CLOCK, "6;", "Technique"), p(WidgetType.CLOCK, "0;", "Aiguilles"),
                 p(WidgetType.BIGDATE, "0", "Grand jour"), p(WidgetType.BIGDATE, "1", "Heure géante"), p(WidgetType.BIGDATE, "2", "Manuscrite"), p(WidgetType.CITIES, "", "Heures du monde"), p(WidgetType.CITIES, "1;", "Villes en liste"), p(WidgetType.WEEK, "", "Semaine"), p(WidgetType.CALENDAR, "", "Calendrier"), p(WidgetType.CLOCK, "2;", "Chiffres")),
-            "Infos en direct" to listOf(p(WidgetType.NEWS, "0", "Actualité : tout"), p(WidgetType.NEWS, "1", "Actualité du Congo", 4, 2), p(WidgetType.NEWS, "2", "Actualité d'Afrique", 4, 2), p(WidgetType.NEWS, "3", "Actualité du monde", 4, 2), p(WidgetType.WEATHER, "", "Météo, 5 jours"), p(WidgetType.WEATHER, "", "Météo", 2, 2), p(WidgetType.WEATHER, "", "Mini météo", 2, 1), p(WidgetType.SPORT, "0", "Sport et classement")),
+            "Infos en direct" to listOf(p(WidgetType.NEWS, "0;0", "Actualité, grande photo"), p(WidgetType.NEWS, "0;1", "Actualité, magazine"), p(WidgetType.NEWS, "0;2", "Actualité, liste"), p(WidgetType.NEWS, "1;0", "Actualité du Congo", 4, 2), p(WidgetType.NEWS, "2;0", "Actualité d'Afrique", 4, 2), p(WidgetType.NEWS, "3;0", "Actualité du monde", 4, 2), p(WidgetType.WEATHER, "", "Météo, 5 jours"), p(WidgetType.WEATHER, "", "Météo", 2, 2), p(WidgetType.WEATHER, "", "Mini météo", 2, 1), p(WidgetType.WEATHER, "0;" + (listOf(Cities.local().name) + listOf("Paris", "New York", "Dubaï")).distinct().take(4).joinToString(","), "Météo de plusieurs villes"), p(WidgetType.SPORT, "0", "Sport : choisis tes championnats")),
             "Mini widgets" to listOf(p(WidgetType.TOGGLE, "0", "Lampe"), p(WidgetType.TOGGLE, "1", "Wi-Fi"), p(WidgetType.TOGGLE, "2", "Données"), p(WidgetType.TOGGLE, "3", "Bluetooth"), p(WidgetType.BATTERY, "", "Mini batterie", 2, 1), p(WidgetType.SOUND, "", "Son"), p(WidgetType.APPS, "", "Mes apps"), p(WidgetType.SEARCH, "", "Recherche Google"), p(WidgetType.MUSIC, "", "Mini musique", 4, 1)),
             "Et aussi" to listOf(p(WidgetType.NOTE, "", "Note"), p(WidgetType.QUOTE, "0", "Phrase"), p(WidgetType.COMPASS, "", "Boussole"), p(WidgetType.PHOTO, "1", "Photo fleur"), p(WidgetType.PHOTO, "0", "Photo"), p(WidgetType.BATTERY, "", "Batterie"), p(WidgetType.MUSIC, "", "Musique"), p(WidgetType.SMART, "", "Ma journée"), p(WidgetType.SYSTEM, "", "Mémoire")))
         body.addView(Ui.row(this, "Verre et couleurs", "Change le style de tous les widgets Halo", R.drawable.ic_palette) { lookSheet() })
@@ -370,13 +371,22 @@ class HomeActivity : Activity(), HomeView.Host {
         bottomSheet { col ->
             col.addView(Ui.title(this, first.type.label))
             if (first.type == WidgetType.NEWS) {
-                val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; col.addView(list); val subs = listOf("Congo, Afrique et monde mélangés", "Seulement les sites congolais", "RFI, BBC, Africanews…", "France 24, RFI, ONU Info…")
-                fun show() { list.removeAllViews(); Feeds.ZONES.forEachIndexed { i, n -> list.addView(pick(n, subs[i], (item()?.opt?.toIntOrNull() ?: 0) == i) { save(i); show() }) } }
+                fun opt() = item()?.opt.orEmpty()
+                fun set(z: Int, s: Int) { val it = item() ?: return; val l = LayoutEditor.update(home.layout, it.copy(opt = NewsOpt.of(z, s))); home.layout = l; changed(l); home.refreshWidgets() }
+                painter.more.ready = { refresh(col) }
+                col.addView(Ui.choices(this, NewsOpt.STYLES.size, 262, 250, { NewsOpt.style(opt()) }, { NewsOpt.STYLES[it] }, { c, i, w, h -> Ink.squircle(lookPath, 0f, 0f, w, h, 26 * d); c.drawPath(lookPath, lookPaint(w, h)); painter.draw(c, WidgetType.NEWS, RectF(0f, 0f, w, h), NewsOpt.of(NewsOpt.zone(opt()), i)) }) { set(NewsOpt.zone(opt()), it) })
+                col.addView(Ui.title(this, "Rubrique")); val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; col.addView(list); val subs = listOf("Congo, Afrique et monde mélangés", "Seulement les sites congolais", "RFI, BBC, Africanews…", "France 24, RFI, ONU Info…")
+                fun show() { list.removeAllViews(); Feeds.ZONES.forEachIndexed { i, n -> list.addView(pick(n, subs[i], NewsOpt.zone(opt()) == i) { set(i, NewsOpt.style(opt())); show(); refresh(col) }) } }
                 show(); return@bottomSheet
             }
             if (first.type == WidgetType.SPORT) {
+                col.addView(Ui.text(this, "Choisis jusqu'à ${Leagues.MAX} championnats : ils défilent dans le widget.", 14f, Tint.GREY).apply { setPadding(0, 0, 0, dp(8)) })
                 val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; col.addView(list)
-                fun show() { list.removeAllViews(); Leagues.all.forEachIndexed { i, (_, n) -> list.addView(pick(n, "", (item()?.opt?.toIntOrNull() ?: 0) == i) { save(i); show() }) } }
+                fun show() { list.removeAllViews(); val on = Leagues.picks(item()?.opt.orEmpty()); Leagues.all.forEachIndexed { i, (_, n) -> list.addView(pick(n, "", i in on) {
+                    val next = if (i in on) on - i else on + i
+                    if (next.isEmpty()) toast("Garde au moins un championnat") else if (next.size > Leagues.MAX) toast("${Leagues.MAX} championnats au maximum : retires-en un")
+                    else { item()?.let { val w = it.copy(opt = next.joinToString(",")); val l = LayoutEditor.update(home.layout, w); home.layout = l; changed(l); home.refreshWidgets(); Web.refresh(listOf(w)) }; show() }
+                }) } }
                 show(); return@bottomSheet
             }
             painter.more.ready = { refresh(col) }
@@ -493,7 +503,7 @@ class HomeActivity : Activity(), HomeView.Host {
             val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; var slot = 0; var asked = ""
             fun keep(c: City): City? = if (c.land.isEmpty()) c else Cities.remember(c).also { Prefs.sp.edit().putString("places", Cities.export()).apply() }
             fun cities() {
-                body.removeAllViews(); val t = type(); val duo = t == WidgetType.DUO; val many = t == WidgetType.CITIES
+                body.removeAllViews(); val t = type(); val duo = t == WidgetType.DUO; val sky = t == WidgetType.WEATHER; val many = t == WidgetType.CITIES || sky
                 body.addView(Ui.title(this, if (duo) "Quelle ville changer ?" else if (many) "Villes (4 au maximum)" else "Ville"))
                 if (duo) body.addView(Ui.segments(this, Cities.duo(opt().cities).mapIndexed { i, c -> (if (i == 0) "Haut : " else "Bas : ") + c.name }, slot) { slot = it; cities() })
                 val field = Ui.field(this, "Chercher une ville"); body.addView(field, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(8) })
@@ -501,12 +511,12 @@ class HomeActivity : Activity(), HomeView.Host {
                 fun show(q: String) {
                     list.removeAllViews(); val o = opt(); val now = System.currentTimeMillis(); val f = android.text.format.DateFormat.getTimeFormat(this); val pair = Cities.duo(o.cities).map { it.name }
                     fun row(name: String, sub: String, on: Boolean, run: () -> Unit) = list.addView(Ui.row(this, name, sub, if (on) R.drawable.ic_check else R.drawable.ic_add) { run(); if (duo) cities() else show(q); refresh(col) }.also { if (on) ((it as ViewGroup).getChildAt(1) as ImageView).imageTintList = android.content.res.ColorStateList.valueOf(Tint.GREEN) })
-                    if (!many && !duo && q.isBlank()) row("Ma ville : ${Cities.local().name}", "Suit le téléphone", o.cities.isEmpty()) { save(opt().copy(cities = emptyList())) }
+                    if ((!many || sky) && !duo && q.isBlank()) row("Ma ville : ${Cities.local().name}", "Suit le téléphone", o.cities.isEmpty()) { save(opt().copy(cities = emptyList())) }
                     val chosen = if (duo) listOfNotNull(Cities.of(pair[slot]), Cities.local()) else o.cities.mapNotNull(Cities::of)
                     fun line(city: City) {
                         val on = if (duo) city.name == pair[slot] else city.name in o.cities; f.timeZone = java.util.TimeZone.getTimeZone(city.zone)
                         row(city.name, listOf(city.land, f.format(now), Cities.gap(city.zone, now)).filter { it.isNotEmpty() }.joinToString(" · "), on) {
-                            keep(city)?.let { city -> val cur = opt(); when { duo -> save(cur.copy(cities = pair.toMutableList().also { it[slot] = city.name })); !many -> save(cur.copy(cities = listOf(city.name))); on -> save(cur.copy(cities = cur.cities - city.name)); cur.cities.size >= 4 -> toast("4 villes au maximum : retires-en une"); else -> save(cur.copy(cities = cur.cities + city.name)) } }
+                            keep(city)?.let { city -> val cur = opt(); when { duo -> save(cur.copy(cities = pair.toMutableList().also { it[slot] = city.name })); !many -> save(cur.copy(cities = listOf(city.name))); on -> save(cur.copy(cities = cur.cities - city.name)); sky && cur.cities.isEmpty() -> save(cur.copy(cities = listOf(Cities.local().name, city.name).distinct())); cur.cities.size >= 4 -> toast("4 villes au maximum : retires-en une"); else -> save(cur.copy(cities = cur.cities + city.name)) } }
                         }
                     }
                     val near = if (q.isBlank()) (chosen + Cities.search("")).distinctBy { it.name } else Cities.search(q); near.take(60).forEach(::line)
@@ -524,7 +534,16 @@ class HomeActivity : Activity(), HomeView.Host {
     }
     private fun refresh(v: View) { if (v is ViewGroup) for (i in 0 until v.childCount) refresh(v.getChildAt(i)) else v.invalidate() }
 
-    private fun addWidget(i: Item, w: Int, h: Int) { val l = LayoutEditor.add(home.layout, i, w, h, home.page); home.layout = l; changed(l); closeSheet(); l.find(i.id)?.let { home.goTo(it.first) }; if (i is HostedItem) rebuildHosted() }
+    /** Lecture d'un article sans quitter l'accueil. */
+    private fun read(list: List<News>, n: News) {
+        closeSheet(); closeMenu(); val at = list.indexOf(n).coerceAtLeast(0)
+        val r = Reader(this, list, at, minOf((root.height * 0.74f).toInt(), dp(640)), { a -> IslandController.launch(this, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(a.link))) }, ::closeSheet)
+        sheet = r; root.addView(r); blur(true); r.enter()
+    }
+
+    private fun addWidget(i: Item, w: Int, h: Int) { val l = LayoutEditor.add(home.layout, i, w, h, home.page); home.layout = l; changed(l); closeSheet(); l.find(i.id)?.let { home.goTo(it.first) }; if (i is HostedItem) rebuildHosted()
+        // Sport : on choisit tout de suite ses championnats.
+        if (i is WidgetItem && i.type == WidgetType.SPORT) home.postDelayed({ if (sheet == null) styleSheet(i.id) }, 450) }
     private fun span(p: AppWidgetProviderInfo) = ceil(p.minWidth / home.cellW).toInt().coerceIn(1, home.layout.cols) to ceil(p.minHeight / home.cellH).toInt().coerceIn(1, home.layout.rows)
 
     private fun bind(p: AppWidgetProviderInfo) {

@@ -8,7 +8,7 @@
 
 Android 10 or later · about 0.5 MB · [all releases](https://github.com/bbasabana/Halo-island/releases)
 
-Halo wraps the front camera in an animated island that reacts to calls, messages, music and charging. It also ships a self-organising home screen, 22 widgets, a lock screen overlay and an animated photo wallpaper.
+Halo wraps the front camera in an animated island that reacts to calls, messages, music and charging. It also ships a self-organising home screen, 22 widgets, a lock screen overlay, an animated screen saver and an animated photo wallpaper.
 
 ![Island states](docs/images/island.png)
 
@@ -17,11 +17,27 @@ Halo wraps the front camera in an animated island that reacts to calls, messages
 ## Features
 
 - **Island:** calls, messages with inline reply, one-time codes, media, navigation, timers, recordings, file transfers, battery, headphones, network and ringer. Two activities can be shown at once.
+- **Charging and themes:** 3 charging animations and 5 battery/network themes, drawn inside the island.
 - **Quick panel:** torch, ringer, focus, screenshot, timer and lock. Long-press the island to open it.
 - **Home screen:** 9 layouts, 22 built-in widgets, third-party widgets, 10 icon styles and 5 docks.
+- **Live widgets:** news with an in-app reader, weather for up to 4 cities, and 14 football competitions.
+- **Screen saver:** 3 animations that run while charging and stop when the phone gets warm.
 - **Lock screen:** 6 clocks and stacked notifications, drawn *in front of* the system keyguard. Your fingerprint, face or PIN is still required.
 
 ![Home screen layouts](docs/images/home.png)
+
+**Battery and network themes.** Classic, Computing, Sport, Culture or My country. The country defaults to the phone's time zone and can be changed to any other.
+
+![Battery and network themes](docs/images/battery-themes.png)
+![Country flags](docs/images/battery-countries.png)
+
+**Charging animations**
+
+![Charging animations](docs/images/charging.png)
+
+**Screen saver**
+
+![Screen saver](docs/images/standby.png)
 
 ## Requirements
 

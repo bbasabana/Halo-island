@@ -41,12 +41,19 @@ object Halo {
     var thermal = 0
     var battery = 100
     var plugged = false
+    /** Force du réseau, de 0 (hors ligne) à 4, et Wi-Fi ou données mobiles. */
+    var signal = 4; var wifi = true
     var media: IslandEvent? = null
     val notes = LinkedHashMap<String, Note>()
     val replies = HashMap<String, (String) -> Unit>()
     private val watchers = LinkedHashSet<() -> Unit>()
 
     fun init(c: Context) { app = c.applicationContext; Prefs.sp = app.getSharedPreferences("halo", Context.MODE_PRIVATE); Prefs.sp.getString("places", null)?.let(Cities::restore) }
+
+    /** L'écran de veille est affiché : l'island se retire pour ne pas marquer l'écran. */
+    var dreaming = false; private set
+    var onDream: (() -> Unit)? = null
+    fun dream(on: Boolean) { if (dreaming != on) { dreaming = on; onDream?.invoke() } }
 
     val safeMode: Boolean get() = CrashGuard().tripped(CrashGuard.decode(Prefs.sp.getString("crashes", null)), System.currentTimeMillis())
     val locked: Boolean get() = app.getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -70,6 +77,12 @@ object Prefs {
     var hideIdle get() = sp.getBoolean("hideIdle", false); set(v) = sp.edit().putBoolean("hideIdle", v).apply()
     var tapExpands get() = sp.getBoolean("tapExpands", true); set(v) = sp.edit().putBoolean("tapExpands", v).apply()
     var hideLocked get() = sp.getBoolean("hideLocked", true); set(v) = sp.edit().putBoolean("hideLocked", v).apply()
+    /** Thème de la batterie et du réseau dans l'island ; pays vide = celui du téléphone. */
+    var motif get() = sp.getInt("motif", 0); set(v) = sp.edit().putInt("motif", v).apply()
+    var country get() = sp.getString("country", "").orEmpty(); set(v) = sp.edit().putString("country", v).apply()
+    var chargeStyle get() = sp.getInt("chargeStyle", 0); set(v) = sp.edit().putInt("chargeStyle", v).apply()
+    /** Écran de veille : 0 soie, 1 galaxie, 2 sphère. */
+    var standby get() = sp.getInt("standby", 0); set(v) = sp.edit().putInt("standby", v).apply()
     var lockScreen get() = sp.getBoolean("lockScreen", false); set(v) = sp.edit().putBoolean("lockScreen", v).apply()
     var clockStyle get() = sp.getInt("clockStyle", 0); set(v) = sp.edit().putInt("clockStyle", v).apply()
     var clockColor get() = sp.getInt("clockColor", -1); set(v) = sp.edit().putInt("clockColor", v).apply()

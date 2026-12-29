@@ -43,7 +43,7 @@ class IslandService : AccessibilityService(), IslandHost {
         PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; title = "Halo" }
 
-    private val prefs = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k in setOf("scale", "width", "x", "y", "hideIdle")) measure() }
+    private val prefs = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k in setOf("scale", "width", "x", "y", "hideIdle")) measure() else if (k == "motif" || k == "country") view?.invalidate() }
 
     override fun onServiceConnected() {
         if (Halo.safeMode || view != null) return
@@ -60,6 +60,7 @@ class IslandService : AccessibilityService(), IslandHost {
         control = IslandController(ctx, v, Halo.engine, this)
         measure()
         Halo.onEngine = { visibility(); control?.render() }
+        Halo.onDream = { measure(); control?.render() }
         Prefs.sp.registerOnSharedPreferenceChangeListener(prefs)
         system = SystemSource(this) { on -> refresh(on) }.also { it.start() }
         TimerCenter.show(); NotifService.instance?.replay()
@@ -93,7 +94,7 @@ class IslandService : AccessibilityService(), IslandHost {
         val hole = screen.cutout?.boundingRectTop?.takeIf { !it.isEmpty }?.let { Box(it.left / d, it.top / d, it.right / d, it.bottom / d) }
         val g = Geometry(w, hole, bar, Prefs.geometry)
         lp.x = ((g.centerX - w / 2) * d).toInt()
-        v.hidePill = Prefs.hideIdle
+        v.hidePill = Prefs.hideIdle || Halo.dreaming
         v.geo = g
         visibility()
     }
@@ -141,7 +142,7 @@ class IslandService : AccessibilityService(), IslandHost {
 
     private fun shutdown() {
         app.halo.ui.LockActivity.disarm()
-        Halo.onEngine = null; Halo.engine.clear(); control?.stop(); control = null
+        Halo.onEngine = null; Halo.onDream = null; Halo.engine.clear(); control?.stop(); control = null
         system?.stop(); system = null
         Prefs.sp.unregisterOnSharedPreferenceChangeListener(prefs)
         root?.let { runCatching { wm.removeViewImmediate(it) } }; root = null; view = null

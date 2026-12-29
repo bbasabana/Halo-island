@@ -22,4 +22,21 @@ object EnergyPolicy {
         thermal == 2 -> 200
         else -> 66
     }
+
+    /** Écran de veille : intervalle entre deux images ; 0 = image fixe, refaite une fois par minute. */
+    fun standbyFrameMs(plugged: Boolean, powerSave: Boolean, thermal: Int): Long = when {
+        !plugged || powerSave || thermal >= 2 -> 0
+        thermal == 1 -> 80
+        else -> 40
+    }
+
+    /**
+     * Vitesse du mouvement de veille, de 0 à 1. Pleine pendant trois minutes, puis quinze secondes
+     * par minute, avec un départ et un arrêt en douceur : le reste du temps rien n'est redessiné.
+     */
+    fun standbySpeed(elapsedMs: Long): Float {
+        if (elapsedMs < 180_000L) return 1f
+        val s = elapsedMs % 60_000L / 1000f
+        return (minOf(s, 15f - s) / 2.5f).coerceIn(0f, 1f)
+    }
 }

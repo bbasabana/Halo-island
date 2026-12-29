@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import app.halo.Halo
+import app.halo.Prefs
 import app.halo.R
 import app.halo.core.*
 import app.halo.island.IslandController
@@ -134,12 +135,19 @@ class SystemSource(private val c: Context, private val onPower: (screenOn: Boole
         }.getOrDefault(-1)
     }
 
+    private fun signal(bars: Int, wifi: Boolean) { if (bars == Halo.signal && wifi == Halo.wifi) return; Halo.signal = bars; Halo.wifi = wifi; if (Prefs.motif > 0) Halo.onEngine?.invoke() }
     private fun net(t: String, icon: Int, col: Int) = Halo.post(IslandEvent("net", Kind.NETWORK, t, accent = col, payload = icon))
-    private val lost = Runnable { if (!online && !offline) { offline = true; if (screenOn) net("Hors ligne", R.drawable.ic_wifi_off, Tint.ORANGE) } }
+    private val lost = Runnable { if (!online && !offline) { offline = true; signal(0, false); if (screenOn) net("Hors ligne", R.drawable.ic_wifi_off, Tint.ORANGE) } }
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(n: Network) {
             val wifi = cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
             Halo.ui.post { online = true; Halo.ui.removeCallbacks(lost); if (offline) { offline = false; if (screenOn) net(if (wifi) "Wi-Fi" else "En ligne", R.drawable.ic_wifi, Tint.GREEN) } }
+        }
+        /** Android prévient quand la force change ; l'island ne se redessine que si le nombre de barres bouge. */
+        override fun onCapabilitiesChanged(n: Network, k: NetworkCapabilities) {
+            val wifi = k.hasTransport(NetworkCapabilities.TRANSPORT_WIFI); val dbm = k.signalStrength
+            val bars = if (dbm == NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED) 4 else if (wifi) (if (dbm >= -58) 4 else if (dbm >= -68) 3 else if (dbm >= -78) 2 else 1) else (if (dbm >= -90) 4 else if (dbm >= -102) 3 else if (dbm >= -112) 2 else 1)
+            Halo.ui.post { signal(bars, wifi) }
         }
         // Une bascule Wi-Fi → 4G ne dure que quelques secondes : on ne la signale pas.
         override fun onLost(n: Network) { Halo.ui.post { online = false; Halo.ui.removeCallbacks(lost); Halo.ui.postDelayed(lost, 4000) } }

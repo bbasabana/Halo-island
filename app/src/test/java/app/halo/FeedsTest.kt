@@ -56,4 +56,22 @@ class FeedsTest {
         assertTrue(WidgetType.NEWS in types && WidgetType.SPORT in types); assertEquals(4 to 1, info.pages[1].first { (it.item as? WidgetItem)?.type == WidgetType.WEATHER }.let { it.w to it.h })
         assertEquals(6, Organizer().organize(Template.GLASS, apps, emptyList()).pages[0].count { it.item is WidgetItem })
     }
+
+    @Test fun articlesCarryACleanExcerpt() {
+        val l = Feeds.rss("<item><title>T</title><link>https://a.com/1</link><description>&lt;p&gt;Un résumé&amp;nbsp;court. [&amp;hellip;]&lt;/p&gt;</description></item><item><title>U</title><link>https://a.com/2</link><description></description></item>", "S")
+        assertEquals(2, l.size); assertTrue(l[0].text, l[0].text.startsWith("Un résumé") && l[0].text.endsWith("…") && '<' !in l[0].text && '[' !in l[0].text); assertEquals("", l[1].text)
+        assertEquals("Début du texte", Feeds.digest("<p>Début du texte</p><p>L’article Titre est apparu en premier sur Site.</p>"))
+        val long = Feeds.digest("mot ".repeat(600)); assertTrue(long.length <= 701 && long.endsWith("mot…"))
+    }
+
+    @Test fun oldNewsWidgetsKeepTheirZone() {
+        assertEquals(2 to 0, NewsOpt.zone("2") to NewsOpt.style("2")); assertEquals(3 to 1, NewsOpt.zone("3;1") to NewsOpt.style("3;1"))
+        for (o in listOf("", "x", ";", "9;9", "-1;-1")) { assertTrue(o, NewsOpt.zone(o) in 0..3); assertTrue(o, NewsOpt.style(o) in 0..2) }
+        assertEquals("1;2", NewsOpt.of(1, 2))
+    }
+
+    @Test fun sportFollowsSeveralLeagues() {
+        assertEquals(listOf(0), Leagues.picks("")); assertEquals(listOf(3), Leagues.picks("3")); assertEquals(listOf(1, 6), Leagues.picks("1, 6,1,99,x"))
+        assertEquals(Leagues.MAX, Leagues.picks("0,1,2,3,4,5,6").size); assertEquals(Leagues.all.size, Leagues.all.map { it.first }.toSet().size)
+    }
 }

@@ -85,7 +85,8 @@ class HomeView(context: Context) : ViewGroup(context) {
 
     // --- Actualité : un nouveau groupe d'articles glisse toutes les huit secondes ---
 
-    private fun newsOnPage() = if (scroll.target > layout.pages.lastIndex) emptyList() else layout.pages.getOrNull(page).orEmpty().filter { (it.item as? WidgetItem)?.type == WidgetType.NEWS }
+    /** Widgets de la page qui font défiler plusieurs vues. */
+    private fun newsOnPage() = if (scroll.target > layout.pages.lastIndex) emptyList() else layout.pages.getOrNull(page).orEmpty().filter { (it.item as? WidgetItem)?.type in LIVE }
     private val turn: Runnable = object : Runnable {
         override fun run() {
             if (!resumed) return
@@ -98,7 +99,7 @@ class HomeView(context: Context) : ViewGroup(context) {
         addUpdateListener { painter.more.slide = it.animatedValue as Float; newsOnPage().forEach { p -> stale.add(p.item.id) }; invalidate() }
         addListener(object : android.animation.AnimatorListenerAdapter() { override fun onAnimationEnd(a: android.animation.Animator) { painter.more.slide = 1f; refreshWidgets() } })
     }
-    fun turnNews() { val n = newsOnPage(); if (n.isEmpty() || slider.isRunning) return; if (painter.more.nextNews(n.map { widgetBox(it) to (it.item as WidgetItem).opt })) slider.start() }
+    fun turnNews() { val n = newsOnPage(); if (n.isEmpty() || slider.isRunning) return; if (painter.more.next(n.map { widgetBox(it) to it.item as WidgetItem })) slider.start() }
 
     // --- Boussole : le capteur ne tourne que si elle est à l'écran ---
 
@@ -494,5 +495,5 @@ class HomeView(context: Context) : ViewGroup(context) {
 
     fun musicControls(b: RectF) = painter.controls(b)
 
-    private companion object { const val TURN = 8000L }
+    private companion object { val LIVE = setOf(WidgetType.NEWS, WidgetType.SPORT, WidgetType.WEATHER); const val TURN = 8000L }
 }

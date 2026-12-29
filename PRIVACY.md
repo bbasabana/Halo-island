@@ -36,12 +36,12 @@ Tout le réseau passe par un seul fichier, `service/Web.kt`, uniquement en HTTPS
 | Destinataire | Ce qui est envoyé | Quand |
 |---|---|---|
 | Sites d'actualité suivis | Une demande d'articles et de photos | Widget actualité présent, ou site ajouté |
-| Open-Meteo | La ville choisie (nom ou coordonnées), le texte cherché | Widget avec météo, ou recherche de ville |
-| TheSportsDB | Le championnat choisi | Widget sport présent |
+| Open-Meteo | Les villes choisies (nom ou coordonnées), le texte cherché | Widget avec météo, ou recherche de ville |
+| TheSportsDB | Les championnats choisis | Widget sport présent |
 
 Comme pour toute connexion, ces services voient l'adresse IP du téléphone. Halo n'utilise pas le GPS : la ville par défaut vient du fuseau horaire.
 
-Toucher un article ou la recherche Google ouvre une autre app, qui applique ses propres règles.
+Toucher un article affiche son résumé dans Halo, sans nouvelle demande d'article. « Lire la suite » et la recherche Google ouvrent une autre app, qui applique ses propres règles.
 
 ## Tout retirer
 

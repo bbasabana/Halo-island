@@ -1,7 +1,15 @@
 package app.halo.core
 
 /** Article d'un site d'actualité. */
-data class News(val title: String, val link: String, val time: Long, val image: String, val source: String)
+data class News(val title: String, val link: String, val time: Long, val image: String, val source: String, val text: String = "")
+
+/** Réglage du widget Actualité : « rubrique;style ». */
+object NewsOpt {
+    val STYLES = listOf("Grande photo", "Magazine", "Liste")
+    fun zone(o: String) = (o.substringBefore(';').toIntOrNull() ?: 0).coerceIn(0, 3)
+    fun style(o: String) = (o.substringAfter(';', "0").toIntOrNull() ?: 0).coerceIn(0, 2)
+    fun of(zone: Int, style: Int) = "$zone;$style"
+}
 
 /** Site suivi : [host] sert d'identifiant. [zone] : 1 Congo, 2 Afrique, 3 monde. [feed] : adresse du flux si elle est particulière. */
 data class Site(val host: String, val name: String, val zone: Int = 1, val feed: String = "")
@@ -61,7 +69,16 @@ object Feeds {
         val item = raw.substringBefore("</item>"); val link = https(plain(tag(item, "link"))); val title = plain(tag(item, "title"))
         val pic = Regex("<(?:media:content|media:thumbnail|enclosure)[^>]+url=\"([^\"]+)\"").find(item)?.groupValues?.get(1)
             ?: Regex("<img[^>]+src=\"([^\"]+)\"").find(entities(item))?.groupValues?.get(1)
-        if (title.isEmpty() || link.isEmpty()) null else News(title, link, date(plain(tag(item, "pubDate"))), https(entities(pic.orEmpty())).replace("/w:1024/", "/w:320/"), source)
+        if (title.isEmpty() || link.isEmpty()) null else News(title, link, date(plain(tag(item, "pubDate"))), bigger(https(entities(pic.orEmpty()))), source, digest(tag(item, "description").ifBlank { tag(item, "content:encoded") }))
+    }
+
+    /** Même photo dans une taille adaptée au téléphone : assez nette, sans gaspiller la connexion. */
+    private fun bigger(u: String) = u.replace("/w:1024/", "/w:640/").replace("/ace/ws/240/", "/ace/ws/624/")
+
+    /** Résumé donné par le site, jamais l'article entier : la suite se lit chez lui. */
+    fun digest(raw: String, max: Int = 700): String {
+        val s = plain(raw).replace(Regex("\\s*(L['’]article .{0,300}est apparu en premier sur|The post .{0,300}appeared first on|Lire la suite|Continue reading).*$"), "").replace(Regex("\\s*(\\[(…|\\.\\.\\.)]|\\.\\.\\.|…)$"), "…")
+        return if (s.length <= max) s else s.take(max).substringBeforeLast(' ').trimEnd(',', ';', ':', '.') + "…"
     }
 
     fun https(u: String) = u.trim().let { if (it.startsWith("http://")) "https://" + it.drop(7) else it }.takeIf { it.startsWith("https://") && ' ' !in it }.orEmpty()
@@ -93,8 +110,13 @@ data class Sport(val next: Match?, val last: Match?, val table: List<Rank>, val 
 
 object Leagues {
     /** Identifiants TheSportsDB. */
-    val all = listOf(4328 to "Premier League", 4334 to "Ligue 1", 4335 to "Liga", 4332 to "Serie A", 4331 to "Bundesliga", 4480 to "Ligue des champions", 4720 to "Ligue des champions CAF", 4429 to "Coupe du monde")
-    fun of(opt: String) = all.getOrElse(opt.toIntOrNull() ?: 0) { all[0] }
+    val all = listOf(4328 to "Premier League", 4334 to "Ligue 1", 4335 to "Liga", 4332 to "Serie A", 4331 to "Bundesliga", 4480 to "Ligue des champions", 4720 to "Ligue des champions CAF", 4429 to "Coupe du monde",
+        4496 to "Coupe d'Afrique des nations", 4481 to "Ligue Europa", 4344 to "Liga Portugal", 4338 to "Pro League belge", 4337 to "Eredivisie", 4668 to "Saudi Pro League")
+    const val MAX = 4
+    /** Championnats suivis par un widget : « 0,2,5 ». Toujours au moins un. */
+    fun picks(opt: String) = opt.split(',').mapNotNull { it.trim().toIntOrNull()?.takeIf(all.indices::contains) }.distinct().take(MAX).ifEmpty { listOf(0) }
+    fun many(opt: String) = picks(opt).map { all[it] }
+    fun of(opt: String) = many(opt).first()
     /** Saison européenne : elle change en juillet. */
     fun season(year: Int, month: Int) = if (month >= 7) "$year-${year + 1}" else "${year - 1}-$year"
 }

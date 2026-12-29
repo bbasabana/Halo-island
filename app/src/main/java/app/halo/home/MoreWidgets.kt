@@ -222,7 +222,7 @@ class MoreWidgets(private val ctx: Context, private val ink: Ink, private val gl
     // --- Météo ---
 
     /** Dessin du ciel, sans image : soleil ou lune, nuage, pluie, éclair. */
-    private fun sky(c: Canvas, code: Int, day: Boolean, x: Float, y: Float, s: Float) {
+    fun sky(c: Canvas, code: Int, day: Boolean, x: Float, y: Float, s: Float) {
         val k = Weather.sky(code); val sun = if (day) 0xFFFFC83D.toInt() else 0xFFB9CCFF.toInt()
         fun star(px: Float, py: Float, r: Float) { if (day) ink.circle(c, px, py, r, sun) else { path.rewind(); path.addCircle(px, py, r, Path.Direction.CW); p2.rewind(); p2.addCircle(px + r * 0.55f, py - r * 0.35f, r * 0.86f, Path.Direction.CW); path.op(p2, Path.Op.DIFFERENCE); ink.paint.shader = null; ink.paint.color = sun; c.drawPath(path, ink.paint) } }
         fun cloud(px: Float, py: Float, w: Float, col: Int) { path.rewind(); path.addRoundRect(px - w / 2, py, px + w / 2, py + w * 0.34f, w * 0.17f, w * 0.17f, Path.Direction.CW); p2.rewind(); p2.addCircle(px - w * 0.12f, py + w * 0.02f, w * 0.22f, Path.Direction.CW); path.op(p2, Path.Op.UNION); p2.rewind(); p2.addCircle(px + w * 0.17f, py + w * 0.08f, w * 0.16f, Path.Direction.CW); path.op(p2, Path.Op.UNION); ink.paint.shader = null; ink.paint.color = col; c.drawPath(path, ink.paint) }
@@ -239,12 +239,22 @@ class MoreWidgets(private val ctx: Context, private val ink: Ink, private val gl
 
     private fun wait(c: Canvas, x: Float, y: Float, max: Float, u: Float) { ink.text(c, if (Web.online(ctx)) "Chargement…" else "Pas de connexion", x, y, 13f * u / d, glass.soft, Fonts.medium, 1, max) }
 
+    private fun small(b: RectF) = b.width() < 230 * minOf(b.height() / 76f, b.width() / 160f)
+
     fun weather(c: Canvas, box: RectF, opt: String) {
-        val city = Web.city(opt); val w = Web.weather(city.name)
+        val all = Web.cities(opt)
+        if (all.size > 1) {
+            if (!isStrip(box)) { towns(c, box, all); return }
+            val b = strip(box)
+            if (!small(b)) { townStrip(c, b, all); return }
+            // Mini météo : une ville à la fois, elles défilent.
+            glass.card(c, b, b.height() / 2); c.save(); Ink.squircle(p2, b.left, b.top, b.right, b.bottom, b.height() / 2); c.clipPath(p2); sliding(c, b, all.size) { p, _ -> mini(c, b, all[p]) }; c.restore(); return
+        }
+        val city = all[0]; val w = Web.weather(city.name)
+        if (isStrip(box) && small(strip(box))) { val b = strip(box); glass.card(c, b, b.height() / 2); mini(c, b, city); return }
         if (isStrip(box)) {
             val b = strip(box); glass.card(c, b, b.height() / 2); val u = minOf(b.height() / 76f, b.width() / 160f); val y = b.centerY(); if (w == null) { wait(c, b.centerX(), y, b.width() - 24 * u, u); return }
             sky(c, w.code, w.day, b.left + 37 * u, y, 44 * u)
-            if (b.width() < 230 * u) { ink.text(c, "${w.temp}°", b.right - 22 * u, y, 30f * u / d, Tint.WHITE, Fonts.bold, 2); return }
             val tw = ink.text(c, "${w.temp}°", b.right - 24 * u, y, 32f * u / d, Tint.WHITE, Fonts.bold, 2); val x = b.left + 70 * u; val max = b.right - tw - 36 * u - x
             ink.text(c, city.name, x, y - 11 * u, 16f * u / d, Tint.WHITE, Fonts.bold, 0, max); ink.text(c, "${Weather.text(w.code)}, ressenti ${w.feels}°", x, y + 11 * u, 12.5f * u / d, glass.soft, Fonts.medium, 0, max); return
         }
@@ -267,42 +277,136 @@ class MoreWidgets(private val ctx: Context, private val ink: Ink, private val gl
         }
     }
 
+    private fun mini(c: Canvas, b: RectF, city: City) {
+        val u = minOf(b.height() / 76f, b.width() / 160f); val y = b.centerY(); val w = Web.weather(city.name); val x = b.left + 68 * u; val max = b.right - 16 * u - x
+        if (w == null) { wait(c, b.centerX(), y, b.width() - 24 * u, u); return }
+        sky(c, w.code, w.day, b.left + 37 * u, y, 42 * u); ink.text(c, "${w.temp}°", x, y - 9 * u, 27f * u / d, Tint.WHITE, Fonts.bold); fit(c, city.name, x, y + 16 * u, 12.5f * u / d, max, glass.soft, Fonts.semibold, 0)
+    }
+    /** Nom en entier : il rétrécit un peu avant d'être coupé. */
+    private fun fit(c: Canvas, s: String, x: Float, y: Float, size: Float, max: Float, color: Int, face: Typeface, align: Int) { val w = ink.measure(s, size, face); ink.text(c, s, x, y, if (w > max) (size * max / w).coerceAtLeast(size * 0.72f) else size, color, face, align, max) }
+
+    private fun townStrip(c: Canvas, b: RectF, all: List<City>) {
+        glass.card(c, b, b.height() / 2); val u = minOf(b.height() / 76f, 1.1f * d); val l = b.left + 12 * u; val cw = (b.width() - 24 * u) / all.size; val y = b.centerY()
+        all.forEachIndexed { i, t -> val cx = l + cw * (i + 0.5f); val w = Web.weather(t.name)
+            if (i > 0) { ink.paint.shader = null; ink.paint.color = glass.line; c.drawRect(l + cw * i, y - 18 * u, l + cw * i + 0.8f * d, y + 18 * u, ink.paint) }
+            if (w == null) ink.text(c, "…", cx, y - 9 * u, 18f * u / d, glass.soft, Fonts.bold, 1) else { val tw = ink.measure("${w.temp}°", 20f * u / d, Fonts.bold); val x = cx - (tw + 30 * u) / 2; sky(c, w.code, w.day, x + 12 * u, y - 9 * u, 25 * u); ink.text(c, "${w.temp}°", x + 30 * u, y - 9 * u, 20f * u / d, Tint.WHITE, Fonts.bold) }
+            fit(c, t.name, cx, y + 16 * u, 12f * u / d, cw - 10 * u, glass.soft, Fonts.semibold, 1) }
+    }
+
+    /** Deux à quatre villes dans un seul bloc, séparées par un petit trait. */
+    private fun towns(c: Canvas, b: RectF, all: List<City>) {
+        glass.card(c, b); val n = all.size; val wide = b.width() > b.height() * 1.45f
+        if (!wide) {
+            val u = minOf(b.height() / 176f, b.width() / 160f); val l = b.left + 16 * u; val r = b.right - 16 * u; val top = b.top + 8 * u; val rh = (b.height() - 16 * u) / n
+            all.forEachIndexed { i, t -> val cy = top + rh * (i + 0.5f); val w = Web.weather(t.name); val big = n == 2
+                if (i > 0) { ink.paint.shader = null; ink.paint.color = glass.line; c.drawRect(l, top + rh * i, r, top + rh * i + 0.8f * d, ink.paint) }
+                if (w == null) { ink.text(c, t.name, l, cy, 14f * u / d, Tint.WHITE, Fonts.semibold, 0, r - l); return@forEachIndexed }
+                val tw = ink.text(c, "${w.temp}°", r, cy, (if (big) 30f else 20f) * u / d, Tint.WHITE, Fonts.bold, 2); val s = (if (big) 32 else 23) * u; val max = r - l - tw - 8 * u
+                if (big) { sky(c, w.code, w.day, l + s / 2, cy - 9 * u, s); fit(c, t.name, l, cy + 19 * u, 13f * u / d, max, Tint.WHITE, Fonts.semibold, 0) } else { sky(c, w.code, w.day, l + s / 2, cy, s); fit(c, t.name, l + s + 7 * u, cy, 13f * u / d, max - s - 7 * u, Tint.WHITE, Fonts.semibold, 0) } }
+            return
+        }
+        val u = minOf(b.height() / 176f, b.width() / 346f); val l = b.left + 8 * u; val cw = (b.width() - 16 * u) / n; val cy = b.centerY()
+        all.forEachIndexed { i, t -> val cx = l + cw * (i + 0.5f); val w = Web.weather(t.name); val max = cw - 14 * u
+            if (i > 0) { ink.paint.shader = null; ink.paint.color = glass.line; c.drawRect(l + cw * i, b.top + 24 * u, l + cw * i + 0.8f * d, b.bottom - 24 * u, ink.paint) }
+            fit(c, t.name, cx, cy - 62 * u, (if (n == 2) 16.5f else 14.5f) * u / d, max, Tint.WHITE, Fonts.bold, 1); if (w == null) { wait(c, cx, cy, max, u); return@forEachIndexed }
+            sky(c, w.code, w.day, cx, cy - 24 * u, (if (n == 4) 42 else 52) * u); ink.text(c, "${w.temp}°", cx + 3 * u, cy + 26 * u, (if (n == 2) 40f else if (n == 3) 34f else 29f) * u / d, Tint.WHITE, Fonts.bold, 1)
+            val day = w.days.firstOrNull(); if (n == 2) fit(c, Weather.text(w.code), cx, cy + 52 * u, 12.5f * u / d, max, glass.soft, Fonts.medium, 1); if (day != null) ink.text(c, "${day.max}°  ${day.min}°", cx, cy + (if (n == 2) 69 else 60) * u, 12f * u / d, glass.soft, Fonts.semibold, 1, max) }
+    }
+
     // --- Actualité ---
 
     private fun newsHead() = 42 * d
     /** Zones des articles, pour le dessin comme pour le toucher. */
-    fun newsRows(b: RectF): List<RectF> { val top = b.top + newsHead(); val n = ((b.bottom - 8 * d - top) / (54 * d)).toInt().coerceIn(1, 8); val h = (b.bottom - 8 * d - top) / n; return (0 until n).map { RectF(b.left, top + it * h, b.right, top + (it + 1) * h) } }
-    fun newsRefresh(b: RectF, x: Float, y: Float) = y < b.top + newsHead() && x > b.right - 60 * d
+    fun newsRows(b: RectF, opt: String): List<RectF> {
+        if (isStrip(b)) return listOf(strip(b))
+        if (NewsOpt.style(opt) == 0 || NewsOpt.style(opt) == 1 && b.height() < 230 * d) return listOf(b)
+        val hero = if (NewsOpt.style(opt) == 1) minOf(b.height() * 0.58f, b.height() - 70 * d) else newsHead()
+        val top = b.top + hero; val foot = b.bottom - 7 * d; val n = ((foot - top) / (66 * d)).toInt().coerceIn(1, 6); val h = (foot - top) / n
+        return (if (NewsOpt.style(opt) == 1) listOf(RectF(b.left, b.top, b.right, top)) else emptyList()) + (0 until n).map { RectF(b.left, top + it * h, b.right, top + (it + 1) * h) }
+    }
+    fun newsRefresh(b: RectF, x: Float, y: Float) = !isStrip(b) && y < b.top + newsHead() + 6 * d && x > b.right - 56 * d
 
-    // Les articles tournent par groupes ; [slide] va de 0 à 1 pendant le passage au groupe suivant.
+    // Les widgets qui tournent avancent ensemble ; [slide] va de 0 à 1 pendant le passage au groupe suivant.
     private var newsPage = 0; private var seen: List<News>? = null; private val picked = HashMap<Int, List<News>>()
     var slide = 1f
-    private fun zone(opt: String) = (opt.toIntOrNull() ?: 0).coerceIn(0, 3)
-    private fun articles(opt: String): List<News> { if (Web.news !== seen) { seen = Web.news; picked.clear(); newsPage = 0; slide = 1f }; return picked.getOrPut(zone(opt)) { Feeds.pick(Web.news, zone(opt)) } }
+    fun articles(opt: String): List<News> { if (Web.news !== seen) { seen = Web.news; picked.clear(); newsPage = 0; slide = 1f }; return picked.getOrPut(NewsOpt.zone(opt)) { Feeds.pick(Web.news, NewsOpt.zone(opt)) } }
     private fun groups(l: List<News>, rows: Int) = if (rows <= 0 || l.size <= rows) 1 else (l.size + rows - 1) / rows
     private fun article(l: List<News>, rows: Int, page: Int, i: Int): News? { val n = groups(l, rows); return if (n == 1) l.getOrNull(i) else l[(Math.floorMod(page, n) * rows + i) % l.size] }
-    fun newsAt(b: RectF, opt: String, x: Float, y: Float): News? { val r = newsRows(b); val i = r.indexOfFirst { it.contains(x, y) }; return if (i < 0 || slide < 1f) null else article(articles(opt), r.size, newsPage, i) }
-    /** Groupe suivant ; faux s'il n'y a rien d'autre à montrer. */
-    fun nextNews(on: List<Pair<RectF, String>>): Boolean { if (on.none { (b, o) -> groups(articles(o), newsRows(b).size) > 1 }) return false; newsPage++; slide = 0f; return true }
+    fun newsAt(b: RectF, opt: String, x: Float, y: Float): News? { val r = newsRows(b, opt); val i = r.indexOfFirst { it.contains(x, y) }; return if (i < 0 || slide < 1f) null else article(articles(opt), r.size, newsPage, i) }
+    /** Combien de vues ce widget fait défiler. */
+    private fun views(w: WidgetItem, b: RectF) = when (w.type) {
+        WidgetType.NEWS -> groups(articles(w.opt), newsRows(b, w.opt).size); WidgetType.SPORT -> Leagues.picks(w.opt).size
+        WidgetType.WEATHER -> if (isStrip(b) && small(strip(b))) Web.cities(w.opt).size else 1; else -> 1
+    }
+    /** Vue suivante ; faux s'il n'y a rien d'autre à montrer. */
+    fun next(on: List<Pair<RectF, WidgetItem>>): Boolean { if (on.none { (b, w) -> views(w, b) > 1 }) return false; newsPage++; slide = 0f; return true }
+
+    /** Dessine la vue en cours, ou l'ancienne et la nouvelle pendant le glissement. [k] : décalage de -1 à 1. */
+    private fun sliding(c: Canvas, b: RectF, n: Int, draw: (page: Int, k: Float) -> Unit) {
+        if (slide >= 1f || n < 2) { draw(Math.floorMod(newsPage, n), 0f); return }
+        for (i in 0..1) { val k = i - slide; c.save(); c.translate(b.width() * k, 0f); draw(Math.floorMod(newsPage - 1 + i, n), k); c.restore() }
+    }
 
     fun news(c: Canvas, b: RectF, opt: String) {
-        glass.card(c, b); val l = b.left + 16 * d; val r = b.right - 16 * d; val y = b.top + 23 * d; val list = articles(opt); val z = zone(opt)
-        ink.circle(c, l + 5 * d, y, 4 * d, glass.accent); ink.text(c, if (z == 0) "Actualité" else Feeds.ZONES[z], l + 17 * d, y, 16.5f, Tint.WHITE, Fonts.bold, 0, r - l - 100 * d); ink.icon(c, R.drawable.ic_refresh, r - 9 * d, y, 19 * d, glass.soft)
-        if (list.isEmpty()) { wait(c, b.centerX(), b.centerY() + 10 * d, b.width() - 30 * d, d); return }
-        val rows = newsRows(b); val n = groups(list, rows.size); val at = Math.floorMod(newsPage, n)
-        if (n in 2..12) for (i in 0 until n) ink.circle(c, r - 32 * d - (n - 1 - i) * 8 * d, y, (if (i == at) 2.8f else 2f) * d, if (i == at) Tint.WHITE else Tint.WHITE.fade(0.35f))
-        if (slide >= 1f || n == 1) { rows.forEachIndexed { i, q -> article(list, rows.size, newsPage, i)?.let { line(c, it, q, l, r, i > 0) } }; if (n > 1) rows.indices.forEach { i -> article(list, rows.size, newsPage + 1, i)?.let { Web.image(it.image, 220) } }; return }
-        val w = b.width(); c.save(); c.clipRect(b.left + 6 * d, rows.first().top, b.right - 6 * d, b.bottom)
-        for (k in 0..1) { c.save(); c.translate(w * (k - slide), 0f); rows.forEachIndexed { i, q -> article(list, rows.size, newsPage - 1 + k, i)?.let { line(c, it, q, l, r, i > 0) } }; c.restore() }
+        val list = articles(opt); val z = NewsOpt.zone(opt); val style = NewsOpt.style(opt); val rows = newsRows(b, opt); val n = groups(list, rows.size); val l = b.left + 16 * d; val r = b.right - 16 * d; val y = b.top + 23 * d
+        if (isStrip(b)) { val q = rows[0]; glass.card(c, q, q.height() / 2); if (list.isEmpty()) wait(c, q.centerX(), q.centerY(), q.width() - 30 * d, d) else { c.save(); Ink.squircle(p2, q.left, q.top, q.right, q.bottom, q.height() / 2); c.clipPath(p2); sliding(c, q, n) { p, _ -> article(list, 1, p, 0)?.let { line(c, it, q, l, r, false) } }; c.restore() }; return }
+        glass.card(c, b)
+        if (list.isEmpty()) { ink.circle(c, l + 5 * d, y, 4 * d, glass.accent); ink.text(c, if (z == 0) "Actualité" else Feeds.ZONES[z], l + 17 * d, y, 17f, Tint.WHITE, Fonts.bold); wait(c, b.centerX(), b.centerY() + 10 * d, b.width() - 30 * d, d); return }
+        val photo = rows[0].top == b.top; val rad = glass.radius(b)
+        c.save(); Ink.squircle(p2, b.left, b.top, b.right, b.bottom, rad); c.clipPath(p2)
+        if (!photo) c.clipRect(b.left, rows[0].top, b.right, b.bottom)
+        sliding(c, b, n) { page, k -> rows.forEachIndexed { i, q -> article(list, rows.size, page, i)?.let { if (photo && i == 0) hero(c, it, q, k, rows.size == 1) else line(c, it, q, l, r, i > (if (photo) 1 else 0)) } } }
         c.restore()
+        // Les images de la vue suivante se préparent en avance : rien n'apparaît en retard.
+        if (n > 1 && slide >= 1f) rows.indices.forEach { i -> article(list, rows.size, newsPage + 1, i)?.let { Web.image(it.image, if (photo && i == 0) HERO else 220) } }
+        val at = Math.floorMod(newsPage, n)
+        if (photo) {
+            ink.circle(c, r - 7 * d, y + 3 * d, 15 * d, 0x59000000); ink.icon(c, R.drawable.ic_refresh, r - 7 * d, y + 3 * d, 18 * d, Tint.WHITE)
+            // Avancement, façon story.
+            if (n > 1) { val e = rows[0].bottom - (if (rows.size == 1) 13 else 11) * d; ink.bar(c, l, r, e, 3 * d, 0f, Tint.WHITE, Tint.WHITE.fade(0.25f)); val w = (r - l) / n; val x = l + w * at; ink.bar(c, x, x + maxOf(w, 9 * d).coerceAtMost(r - x), e, 3 * d, 1f, Tint.WHITE) }
+        } else {
+            ink.circle(c, l + 5 * d, y, 4 * d, glass.accent); ink.text(c, if (z == 0) "Actualité" else Feeds.ZONES[z], l + 17 * d, y, 17f, Tint.WHITE, Fonts.bold, 0, r - l - 100 * d); ink.icon(c, R.drawable.ic_refresh, r - 9 * d, y, 19 * d, glass.soft)
+            if (n in 2..12) for (i in 0 until n) ink.circle(c, r - 32 * d - (n - 1 - i) * 8 * d, y, (if (i == at) 2.8f else 2f) * d, if (i == at) Tint.WHITE else Tint.WHITE.fade(0.35f))
+        }
+    }
+
+    /** Article en pleine image : photo, rubrique, grand titre. La photo glisse moins vite que le texte. */
+    private fun hero(c: Canvas, n: News, q: RectF, k: Float, foot: Boolean) {
+        c.save(); c.clipRect(q); val pic = Web.image(n.image, HERO); val z = 1.02f + 0.1f * kotlin.math.abs(k); c.save(); c.translate(-q.width() * k * 0.42f, 0f); c.scale(z, z, q.centerX(), q.centerY())
+        if (pic != null) ink.image(c, pic, q.left, q.top, q.right, q.bottom, 0f) else cover(c, n, q)
+        c.restore(); veil(c, q)
+        val l = q.left + 17 * d; val r = q.right - 17 * d; val tall = q.height() > 215 * d; val low = q.bottom - (if (foot) 25 else 23) * d
+        val label = Feeds.ZONES[Feeds.zone(n.source)].uppercase(); tag(c, label, l, q.top + 26 * d)
+        ink.text(c, "${n.source}  ·  ${Feeds.age(n.time, System.currentTimeMillis())}", l, low - 7 * d, 12.5f, 0xE6FFFFFF.toInt(), Fonts.medium, 0, r - l)
+        val room = low - 20 * d - (q.top + 44 * d); var size = if (tall) 23f else 18.5f; var t = ink.layout(n.title, size, (r - l).toInt(), if (tall) 4 else 3, Tint.WHITE, serifBold)
+        while (t.height > room && size > 14f) { size -= 1.5f; t = ink.layout(n.title, size, (r - l).toInt(), 3, Tint.WHITE, serifBold) }
+        c.translate(l, low - 20 * d - t.height); t.draw(c); c.restore()
+    }
+
+    /** Rubrique dans une petite pastille à la couleur d'accent. */
+    private fun tag(c: Canvas, s: String, x: Float, cy: Float) { val w = ink.measure(s, 10.5f, Fonts.bold) + 20 * d; ink.round(c, x, cy - 11 * d, x + w, cy + 11 * d, 11 * d, glass.accent); ink.text(c, s, x + w / 2, cy, 10.5f, glass.onAccent(), Fonts.bold, 1) }
+
+    /** Voile du bas et du haut : le texte reste lisible sur toutes les photos. */
+    private fun veil(c: Canvas, q: RectF) {
+        ink.paint.color = Color.BLACK; ink.paint.shader = LinearGradient(0f, q.top, 0f, q.bottom, intArrayOf(0x66000000, 0x0D000000, 0x59000000, 0xE6000000.toInt(), 0xF5000000.toInt()), floatArrayOf(0f, 0.24f, 0.45f, 0.78f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(q, ink.paint); ink.paint.shader = null
+    }
+
+    /** Sans photo : une couverture dessinée, dont la couleur dépend du site. */
+    private fun cover(c: Canvas, n: News, q: RectF) {
+        val hue = Math.floorMod(n.source.hashCode(), 360).toFloat(); ink.paint.color = Color.BLACK
+        ink.paint.shader = LinearGradient(q.left, q.top, q.right, q.bottom, Color.HSVToColor(floatArrayOf(hue, 0.55f, 0.72f)), Color.HSVToColor(floatArrayOf((hue + 50) % 360, 0.7f, 0.28f)), Shader.TileMode.CLAMP); c.drawRect(q, ink.paint); ink.paint.shader = null
+        ink.icon(c, R.drawable.ic_newspaper, q.right - q.height() * 0.3f, q.top + q.height() * 0.4f, q.height() * 0.62f, 0x1FFFFFFF)
     }
 
     private fun line(c: Canvas, n: News, q: RectF, l: Float, r: Float, rule: Boolean) {
-        val s = minOf(q.height() - 11 * d, 48 * d); val cy = q.centerY(); val x = l + s * 1.18f + 11 * d; val pic = Web.image(n.image, 220)
+        val s = minOf(q.height() - 13 * d, 66 * d); val pw = s * 1.3f; val cy = q.centerY(); val x = l + pw + 13 * d; val pic = Web.image(n.image, 220)
         if (rule) { ink.paint.shader = null; ink.paint.color = glass.line; c.drawRect(x, q.top, r, q.top + 0.7f * d, ink.paint) }
-        if (pic != null) ink.image(c, pic, l, cy - s / 2, l + s * 1.18f, cy + s / 2, 11 * d) else { ink.round(c, l, cy - s / 2, l + s * 1.18f, cy + s / 2, 11 * d, glass.accent.fade(0.85f)); ink.icon(c, R.drawable.ic_newspaper, l + s * 0.59f, cy, s * 0.5f, glass.onAccent()) }
-        val t = ink.layout(n.title, 13.2f, (r - x).toInt(), 2, Tint.WHITE, Fonts.semibold); val top = cy - (t.height + 16 * d) / 2
-        c.save(); c.translate(x, top); t.draw(c); c.restore(); ink.text(c, "${n.source} · ${Feeds.age(n.time, System.currentTimeMillis())}", x, top + t.height + 9 * d, 11f, glass.soft, Fonts.medium, 0, r - x)
+        val b = RectF(l, cy - s / 2, l + pw, cy + s / 2)
+        if (pic != null) ink.image(c, pic, b.left, b.top, b.right, b.bottom, 14 * d) else { c.save(); Ink.squircle(path, b.left, b.top, b.right, b.bottom, 14 * d); c.clipPath(path); cover(c, n, b); c.restore(); ink.icon(c, R.drawable.ic_newspaper, b.centerX(), cy, s * 0.42f, Tint.WHITE) }
+        val t = ink.layout(n.title, if (q.height() > 72 * d) 15f else 14.2f, (r - x).toInt(), if (q.height() > 84 * d) 3 else 2, Tint.WHITE, Fonts.semibold); val top = cy - (t.height + 17 * d) / 2
+        c.save(); c.translate(x, top); t.draw(c); c.restore()
+        val sw = ink.text(c, n.source, x, top + t.height + 10 * d, 11.5f, glass.accent, Fonts.semibold, 0, (r - x) * 0.6f); ink.text(c, "  ·  ${Feeds.age(n.time, System.currentTimeMillis())}", x + sw, top + t.height + 10 * d, 11.5f, glass.soft, Fonts.medium, 0, r - x - sw)
     }
 
     // --- Sport ---
@@ -313,9 +417,18 @@ class MoreWidgets(private val ctx: Context, private val ink: Ink, private val gl
         else { ink.circle(c, x, y, s * 0.46f, 0x33FFFFFF); ink.text(c, t.name.take(1), x, y, s / d * 0.44f, Tint.WHITE, Fonts.bold, 1) }
     }
 
+    /** Un championnat, ou plusieurs qui défilent. */
     fun sport(c: Canvas, b: RectF, opt: String) {
-        glass.card(c, b); val (id, league) = Leagues.of(opt); val s = Web.sport(id); val u = minOf(b.width() / 346f, 1.1f * d); val cx = b.centerX(); val l = b.left + 18 * u; val r = b.right - 18 * u
-        ink.text(c, league, cx, b.top + 21 * u, 14.5f * u / d, Tint.WHITE, Fonts.bold, 1, r - l - 40 * u); ink.icon(c, R.drawable.ic_sports_soccer, l + 8 * u, b.top + 21 * u, 18 * u, glass.accent)
+        glass.card(c, b); val all = Leagues.many(opt); val u = minOf(b.width() / 346f, 1.1f * d); val y = b.top + 21 * u
+        ink.icon(c, R.drawable.ic_sports_soccer, b.left + 26 * u, y, 18 * u, glass.accent); ink.icon(c, R.drawable.ic_refresh, b.right - 26 * u, y, 18 * u, glass.soft)
+        c.save(); Ink.squircle(p2, b.left, b.top, b.right, b.bottom, glass.radius(b)); c.clipPath(p2); sliding(c, b, all.size) { p, _ -> league(c, b, all[p].first, all[p].second, u) }; c.restore()
+        if (all.size > 1) for (i in all.indices) ink.circle(c, b.centerX() + (i - (all.size - 1) / 2f) * 8 * u, b.top + 36 * u, (if (i == Math.floorMod(newsPage, all.size)) 2.6f else 1.8f) * u, if (i == Math.floorMod(newsPage, all.size)) Tint.WHITE else Tint.WHITE.fade(0.35f))
+    }
+    fun sportRefresh(b: RectF, x: Float, y: Float) = y < b.top + 46 * d && x > b.right - 56 * d
+
+    private fun league(c: Canvas, b: RectF, id: Int, league: String, u: Float) {
+        val s = Web.sport(id); val cx = b.centerX(); val l = b.left + 18 * u; val r = b.right - 18 * u
+        ink.text(c, league, cx, b.top + 21 * u, 14.5f * u / d, Tint.WHITE, Fonts.bold, 1, r - l - 60 * u)
         val m = s?.next ?: s?.last; if (s == null) { wait(c, cx, b.centerY(), r - l, u); return }
         var y = b.top + 42 * u
         if (m != null) {
@@ -336,6 +449,8 @@ class MoreWidgets(private val ctx: Context, private val ink: Ink, private val gl
     }
 
     companion object {
+        /** Finesse des grandes photos. */
+        const val HERO = 420
         val TOGGLES = listOf("Lampe", "Wi-Fi", "Données", "Bluetooth"); val SHAPES = listOf("Carré", "Fleur", "Rond", "Festons"); val DATES = listOf("Grand jour", "Heure géante", "Manuscrite")
         private val SOUNDS = listOf(R.drawable.ic_volume_off, R.drawable.ic_vibration, R.drawable.ic_volume_up)
         private val QUOTES = listOf(listOf("RÊVE" to true, "grand, puis" to false, "BOSSE" to true), listOf("UN PAS" to true, "chaque jour" to false, "SUFFIT" to true), listOf("RESTE" to true, "calme et" to false, "AVANCE" to true), listOf("KIN" to true, "ne dort pas," to false, "MOI NON PLUS" to true), listOf("FAIS-LE" to true, "maintenant," to false, "PAS DEMAIN" to true))
