@@ -60,6 +60,17 @@ La rubrique vaut 1 pour le Congo, 2 pour l'Afrique et 3 pour le monde. Un site q
 3. Propose-le dans la liste des widgets de `home/HomeActivity.kt`.
 4. S'il utilise Internet, ajoute-le à `WidgetType.online`.
 
+## Publier une version
+
+Réservé au mainteneur, qui détient la clé de signature.
+
+1. Augmente `versionCode` et `versionName` dans `app/build.gradle.kts`.
+2. Place `keystore.properties` à la racine (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Git l'ignore.
+3. Lance les tests et la compilation, puis essaie l'APK sur un vrai téléphone.
+4. Publie-le sous le nom exact `Halo.apk` : le lien de téléchargement du README en dépend.
+
+La clé et son mot de passe ne vont jamais dans le dépôt. S'ils sont perdus, plus aucune mise à jour ne pourra s'installer par-dessus Halo.
+
 ## Proposer une modification
 
 Un sujet par *pull request*, avec une description de l'effet pour l'utilisateur et le téléphone utilisé pour l'essai. Pour un changement visuel, joins une image avant et après.

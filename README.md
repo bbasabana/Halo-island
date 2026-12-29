@@ -4,6 +4,10 @@
 
 [English version](README.en.md) · [Architecture](docs/ARCHITECTURE.md) · [Confidentialité](PRIVACY.md) · [Contribuer](CONTRIBUTING.md)
 
+### [⬇ Télécharger Halo pour Android](https://github.com/bbasabana/Halo-island/releases/latest/download/Halo.apk)
+
+Android 10 ou plus récent · environ 0,5 Mo · [toutes les versions](https://github.com/bbasabana/Halo-island/releases)
+
 Halo entoure la caméra avant d'une island animée qui réagit aux appels, aux messages, à la musique ou à la charge. Il propose aussi un écran d'accueil qui se range tout seul, 22 widgets, un habillage de l'écran verrouillé et une photo animée en fond d'écran.
 
 ![L'island au repos, en bannière et avec deux activités](docs/images/island.png)
@@ -60,19 +64,27 @@ L'island calcule sa taille à partir du poinçon déclaré par l'écran : il n'y
 
 ## Installer
 
-Le projet se compile depuis les sources. Il faut un **JDK 17 ou plus récent** et le **SDK Android 36**.
+1. Sur le téléphone, télécharge [Halo.apk](https://github.com/bbasabana/Halo-island/releases/latest/download/Halo.apk) et ouvre le fichier.
+2. Accepte « Installer des applis inconnues » pour ton navigateur.
+3. Sur Samsung, si l'installation est bloquée : *Paramètres → Sécurité et confidentialité → Blocage auto*. Désactive-le le temps de l'installation, puis réactive-le.
+
+Pour mettre Halo à jour, installe la nouvelle version par-dessus l'ancienne : tes réglages restent en place. Télécharge Halo uniquement depuis ce dépôt.
+
+<details>
+<summary>Vérifier que l'APK est authentique</summary>
+
+L'empreinte SHA-256 du fichier figure dans les notes de chaque version. Le certificat de signature, lui, ne change pas :
 
 ```bash
-git clone https://github.com/bbasabana/Halo-island.git
-cd Halo-island
-./gradlew assembleRelease
-adb install -r app/build/outputs/apk/release/app-release.apk
+apksigner verify --print-certs Halo.apk
 ```
 
-Gradle trouve le SDK par `ANDROID_HOME`, ou par la ligne `sdk.dir=…` du fichier `local.properties`. Sur macOS, `./dev.sh` remplace `./gradlew` et utilise le Java fourni avec Android Studio.
+```text
+CN=BBasabana, O=Halo
+SHA-256 : 11c575c85e62e165f174c7f30feb89fc734c065a9cc7f4f23f12a270de1bfb12
+```
 
-> [!IMPORTANT]
-> La version `release` est signée avec la clé de debug de ta machine. C'est suffisant pour un essai ; il faut une vraie clé avant toute distribution.
+</details>
 
 ### Premier démarrage
 
@@ -107,6 +119,19 @@ Mesures faites le 29 décembre 2026 sur un Galaxy S24 Ultra, accueil affiché et
 Les animations permanentes ralentissent puis s'arrêtent quand le téléphone chauffe ou passe en économie d'énergie. Après trois plantages en cinq minutes, Halo démarre en mode sûr, sans island ni widgets tiers.
 
 ## Développer
+
+Il faut un **JDK 17 ou plus récent** et le **SDK Android 36**.
+
+```bash
+git clone https://github.com/bbasabana/Halo-island.git
+cd Halo-island
+./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+Gradle trouve le SDK par `ANDROID_HOME`, ou par la ligne `sdk.dir=…` du fichier `local.properties`. Sur macOS, `./dev.sh` remplace `./gradlew` et utilise le Java fourni avec Android Studio.
+
+Sans fichier `keystore.properties`, la version `release` est signée avec la clé de debug de ta machine. Android refuse de l'installer par-dessus la version officielle : désinstalle d'abord celle-ci, ce qui efface ses réglages.
 
 ```bash
 ./gradlew testDebugUnitTest   # 66 tests, sans téléphone ni émulateur

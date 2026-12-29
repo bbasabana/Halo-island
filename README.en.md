@@ -4,6 +4,10 @@
 
 [Version française](README.md) · [Architecture (French)](docs/ARCHITECTURE.md) · [Privacy (French)](PRIVACY.md) · [Contributing (French)](CONTRIBUTING.md)
 
+### [⬇ Download Halo for Android](https://github.com/bbasabana/Halo-island/releases/latest/download/Halo.apk)
+
+Android 10 or later · about 0.5 MB · [all releases](https://github.com/bbasabana/Halo-island/releases)
+
 Halo wraps the front camera in an animated island that reacts to calls, messages, music and charging. It also ships a self-organising home screen, 22 widgets, a lock screen overlay and an animated photo wallpaper.
 
 ![Island states](docs/images/island.png)
@@ -23,6 +27,10 @@ Halo wraps the front camera in an animated island that reacts to calls, messages
 
 Android 10 (API 29) or later. Tested on a Galaxy S24 Ultra running Android 16; reports from other devices are welcome. The interface and code comments are in French.
 
+## Install
+
+Open the downloaded `Halo.apk` on your phone and allow your browser to install unknown apps. On Samsung devices, *Auto Blocker* may prevent the installation: turn it off while installing, then turn it back on. Only download Halo from this repository.
+
 ## Build
 
 You need JDK 17 or later and Android SDK 36.
@@ -34,7 +42,7 @@ cd Halo-island
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-Release builds are signed with your local debug key. Replace it before distributing anything.
+Without a `keystore.properties` file, release builds are signed with your local debug key. Android will not install such a build over the official one, so uninstall that first.
 
 On first launch, follow the setup steps to enable the accessibility service (draws the island) and notification access (feeds it). If a setting is greyed out, open *Settings → Apps → Halo → ⋮ → Allow restricted settings*.
 
