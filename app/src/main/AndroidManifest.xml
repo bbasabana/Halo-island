@@ -54,13 +54,13 @@
         <service android:name=".service.NotifService" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:label="Halo">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
-        <service android:name=".ui.StandbyService" android:exported="true" android:permission="android.permission.BIND_DREAM_SERVICE" android:label="Halo, écran de veille" android:icon="@mipmap/ic_launcher">
+        <service android:name=".ui.StandbyService" android:exported="true" android:permission="android.permission.BIND_DREAM_SERVICE" android:label="@string/dream" android:icon="@mipmap/ic_launcher">
             <intent-filter><action android:name="android.service.dreams.DreamService" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
             <meta-data android:name="android.service.dream" android:resource="@xml/standby" />
         </service>
         <activity android:name=".ui.StandbyActivity" android:exported="false" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
 
-        <service android:name=".wallpaper.HaloWallpaper" android:exported="true" android:permission="android.permission.BIND_WALLPAPER" android:label="Halo, photo animée">
+        <service android:name=".wallpaper.HaloWallpaper" android:exported="true" android:permission="android.permission.BIND_WALLPAPER" android:label="@string/wallpaper">
             <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
             <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper" />
         </service>
@@ -68,9 +68,9 @@
         <!-- Essais par câble : seul adb possède la permission DUMP, aucune app ne peut l'appeler. -->
         <receiver android:name=".ui.DemoReceiver" android:exported="true" android:permission="android.permission.DUMP" />
         <receiver android:name=".service.TimerReceiver" android:exported="false" />
-        <receiver android:name=".service.ClockWidget" android:exported="true" android:label="Halo, heure"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock" /></receiver>
-        <receiver android:name=".service.BatteryWidget" android:exported="true" android:label="Halo, batterie"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_square" /></receiver>
-        <receiver android:name=".service.CalendarWidget" android:exported="true" android:label="Halo, calendrier"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_square" /></receiver>
-        <receiver android:name=".service.PhotoWidget" android:exported="true" android:label="Halo, photo"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_square" /></receiver>
+        <receiver android:name=".service.ClockWidget" android:exported="true" android:label="@string/widget_clock"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock" /></receiver>
+        <receiver android:name=".service.BatteryWidget" android:exported="true" android:label="@string/widget_battery"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_square" /></receiver>
+        <receiver android:name=".service.CalendarWidget" android:exported="true" android:label="@string/widget_calendar"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_square" /></receiver>
+        <receiver android:name=".service.PhotoWidget" android:exported="true" android:label="@string/widget_photo"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_square" /></receiver>
     </application>
 </manifest>

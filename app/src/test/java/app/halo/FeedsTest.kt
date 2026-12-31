@@ -29,8 +29,23 @@ class FeedsTest {
         val all = listOf(n("c1", "Infos27"), n("c2", "monsite.cd"), n("c3", "Okapi News"), n("a1", "RFI Afrique"), n("a2", "BBC Afrique"), n("m1", "France 24"))
         assertEquals(listOf("c1", "a1", "c2", "m1", "c3", "a2"), Feeds.pick(all, 0).map { it.title }); assertEquals(listOf("a1", "a2"), Feeds.pick(all, 2).map { it.title }); assertEquals(listOf("c1", "c2", "c3"), Feeds.pick(all, 1).map { it.title })
         assertTrue(Feeds.pick(emptyList(), 0).isEmpty()); assertEquals(Feeds.sites.size, Feeds.sites.map { it.host }.toSet().size); assertEquals(Feeds.sites.size, Feeds.sites.map { it.name }.toSet().size)
-        assertTrue(Feeds.sites.all { ',' !in it.host && (it.feed.isEmpty() || it.feed.startsWith("https://")) }); assertTrue(Feeds.basic.all { Feeds.site(it) != null })
+        assertTrue(Feeds.sites.all { ',' !in it.host && (it.feed.isEmpty() || it.feed.startsWith("https://")) }); for (en in listOf(false, true)) for (land in listOf("CD", "NG")) assertTrue(Feeds.basic(en, land).all { Feeds.site(it) != null })
         val ja = Feeds.rss("<item><title>\n<![CDATA[Titre]]></title><link><![CDATA[https://a.com/1]]></link><pubDate>\n<![CDATA[2026-12-29T18:06:47+00:00]]></pubDate></item>", "Jeune Afrique").single(); assertEquals(1798567607000L, ja.time)
+    }
+
+    @Test fun featuredOutletsTakeHalfTheRoom() {
+        fun n(t: String, s: String) = News(t, "https://x/$t", now, "", s)
+        val star = Feeds.name(Feeds.stars(false, "FR").single()); assertEquals("DecryptEco", star); assertEquals(listOf("decrypt-eco.net"), Feeds.stars(true, "CD")); assertTrue(Feeds.site(Feeds.stars(true, "NG").single())!!.english)
+        val all = (1..3).map { n("i$it", "Infos27") } + (1..5).map { n("d$it", star) } + n("m1", "France 24")
+        assertEquals(listOf("d1", "i1", "d2", "i2", "d3", "i3", "d4", "d5"), Feeds.pick(all, 1, stars = setOf(star)).map { it.title })
+        assertEquals((1..5).map { "d$it" }, Feeds.pick(all, NewsOpt.STARS, stars = setOf(star)).map { it.title }); assertEquals(listOf("d1", "i1", "d2", "i2", "d3", "m1", "d4", "i3", "d5"), Feeds.pick(all, 0, stars = setOf(star)).map { it.title })
+        assertTrue(Feeds.pick(all, NewsOpt.STARS).isEmpty()); assertEquals(NewsOpt.STARS, NewsOpt.zone(NewsOpt.of(NewsOpt.STARS, 1))); assertEquals(NewsOpt.STARS + 1, Feeds.ZONES.size)
+    }
+
+    @Test fun featuredOutletsKeepTheirArticles() {
+        val l = (0 until 40).flatMap { i -> listOf("A", "B").map { s -> News("$s$i", "https://$s/$i", now - i * 60_000L, "", s) } }
+        val m = Feeds.mix(l, now, 60, 6, setOf("A")); assertEquals(Feeds.MANY, m.count { it.source == "A" }); assertEquals(6, m.count { it.source == "B" })
+        assertEquals(30, Feeds.rss((0 until 50).joinToString("") { "<item><title>T$it</title><link>https://a.com/$it</link></item>" }, "A", Feeds.MANY).size)
     }
 
     @Test fun hostsAreCheckedBeforeUse() {
@@ -66,7 +81,7 @@ class FeedsTest {
 
     @Test fun oldNewsWidgetsKeepTheirZone() {
         assertEquals(2 to 0, NewsOpt.zone("2") to NewsOpt.style("2")); assertEquals(3 to 1, NewsOpt.zone("3;1") to NewsOpt.style("3;1"))
-        for (o in listOf("", "x", ";", "9;9", "-1;-1")) { assertTrue(o, NewsOpt.zone(o) in 0..3); assertTrue(o, NewsOpt.style(o) in 0..2) }
+        for (o in listOf("", "x", ";", "9;9", "-1;-1")) { assertEquals(o, 0, NewsOpt.zone(o)); assertTrue(o, NewsOpt.style(o) in 0..2) }
         assertEquals("1;2", NewsOpt.of(1, 2))
     }
 

@@ -29,7 +29,7 @@ object Apps {
     private var watching = false
     private val icons = object : LruCache<String, Bitmap>(16 * 1024) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount / 1024 + 1 }
     private val pending = HashSet<String>()
-    val STYLES = listOf("Couleur", "Sombre", "Teinté", "Verre", "D'origine", "Noir", "Blanc", "Mono vif", "Mono pastel", "Mono nuit")
+    val STYLES get() = listOf(tr("Couleur", "Color"), tr("Sombre", "Dark"), tr("Teinté", "Tinted"), tr("Verre", "Glass"), tr("D'origine", "Original"), tr("Noir", "Black"), tr("Blanc", "White"), tr("Mono vif", "Vivid mono"), tr("Mono pastel", "Pastel mono"), tr("Mono nuit", "Night mono"))
     /** Ces styles suivent la couleur choisie. */
     fun tinted(style: Int) = style == 2 || style >= 7
 

@@ -48,9 +48,9 @@ class SystemSource(private val c: Context, private val onPower: (screenOn: Boole
             Intent.ACTION_DATE_CHANGED -> WidgetRefresh.all(c)
             Intent.ACTION_SCREEN_ON -> {
                 screenOn = true; onPower(true); wasLocked = Halo.locked
-                if (wasLocked) Halo.post(IslandEvent("lock", Kind.LOCK, "Verrouillé"))
+                if (wasLocked) Halo.post(IslandEvent("lock", Kind.LOCK, tr("Verrouillé", "Locked")))
             }
-            Intent.ACTION_USER_PRESENT -> { Halo.remove("lock"); Halo.post(IslandEvent("lock", Kind.UNLOCK, "Déverrouillé")) }
+            Intent.ACTION_USER_PRESENT -> { Halo.remove("lock"); Halo.post(IslandEvent("lock", Kind.UNLOCK, tr("Déverrouillé", "Unlocked"))) }
             Intent.ACTION_POWER_CONNECTED -> Halo.ui.postDelayed({ charging() }, 700) // laisse le système estimer la durée
             Intent.ACTION_POWER_DISCONNECTED -> { lastLow = 101; Halo.remove("power") }
             Intent.ACTION_BATTERY_CHANGED -> battery(i)
@@ -59,7 +59,7 @@ class SystemSource(private val c: Context, private val onPower: (screenOn: Boole
             NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> focus()
             Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
                 val on = i.getBooleanExtra("state", false)
-                net(if (on) "Mode avion" else "Mode avion coupé", R.drawable.ic_airplanemode_active, if (on) Tint.ORANGE else Tint.WHITE)
+                net(if (on) tr("Mode avion", "Airplane mode") else tr("Mode avion coupé", "Airplane mode off"), R.drawable.ic_airplanemode_active, if (on) Tint.ORANGE else Tint.WHITE)
             }
             "android.media.VOLUME_CHANGED_ACTION" -> {
                 val s = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1); if (s < 0) return
@@ -79,8 +79,8 @@ class SystemSource(private val c: Context, private val onPower: (screenOn: Boole
         val step = listOf(5, 10, 20).firstOrNull { pct <= it } ?: return
         if (step < lastLow) {
             lastLow = step
-            Halo.post(IslandEvent("power", Kind.BATTERY_LOW, "Batterie faible", "$pct % restants", progress = pct / 100f, accent = Tint.RED,
-                actions = listOf(IslandAction("Économie d'énergie", role = Role.NEUTRAL) { IslandController.launch(c, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) })))
+            Halo.post(IslandEvent("power", Kind.BATTERY_LOW, tr("Batterie faible", "Low battery"), tr("$pct % restants", "$pct% left"), progress = pct / 100f, accent = Tint.RED,
+                actions = listOf(IslandAction(tr("Économie d'énergie", "Power saving"), role = Role.NEUTRAL) { IslandController.launch(c, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) })))
         }
     }
 
@@ -91,28 +91,28 @@ class SystemSource(private val c: Context, private val onPower: (screenOn: Boole
         val plug = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0); if (plug == 0) return
         val pct = level(i); val left = c.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining()
         val text = when {
-            pct >= 100 -> "Batterie pleine"
-            left > 0 -> "Pleine à ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(System.currentTimeMillis() + left))}"
-            plug == BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Charge sans fil"
-            else -> "Branché"
+            pct >= 100 -> tr("Batterie pleine", "Battery full")
+            left > 0 -> tr("Pleine à ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(System.currentTimeMillis() + left))}", "Full at ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(System.currentTimeMillis() + left))}")
+            plug == BatteryManager.BATTERY_PLUGGED_WIRELESS -> tr("Charge sans fil", "Wireless charging")
+            else -> tr("Branché", "Plugged in")
         }
-        Halo.post(IslandEvent("power", Kind.CHARGING, "En charge", text, progress = pct / 100f,
-            actions = listOf(IslandAction("Batterie") { IslandController.launch(c, Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) })))
+        Halo.post(IslandEvent("power", Kind.CHARGING, tr("En charge", "Charging"), text, progress = pct / 100f,
+            actions = listOf(IslandAction(tr("Batterie", "Battery")) { IslandController.launch(c, Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) })))
     }
 
     private fun ringer() {
         val m = audio.ringerMode; if (m == ringer) return; ringer = m
         val (t, icon, col) = when (m) {
-            AudioManager.RINGER_MODE_SILENT -> Triple("Silencieux", R.drawable.ic_volume_off, Tint.RED)
-            AudioManager.RINGER_MODE_VIBRATE -> Triple("Vibreur", R.drawable.ic_vibration, Tint.ORANGE)
-            else -> Triple("Sonnerie", R.drawable.ic_notifications, Tint.WHITE)
+            AudioManager.RINGER_MODE_SILENT -> Triple(tr("Silencieux", "Silent"), R.drawable.ic_volume_off, Tint.RED)
+            AudioManager.RINGER_MODE_VIBRATE -> Triple(tr("Vibreur", "Vibrate"), R.drawable.ic_vibration, Tint.ORANGE)
+            else -> Triple(tr("Sonnerie", "Ring"), R.drawable.ic_notifications, Tint.WHITE)
         }
         Halo.post(IslandEvent("ringer", Kind.RINGER, t, accent = col, payload = icon))
     }
 
     private fun focus() {
         val f = nm.currentInterruptionFilter; val was = dnd > NotificationManager.INTERRUPTION_FILTER_ALL; val on = f > NotificationManager.INTERRUPTION_FILTER_ALL; dnd = f
-        if (was != on) Halo.post(IslandEvent("focus", Kind.FOCUS, if (on) "Activé" else "Désactivé", accent = if (on) Tint.INDIGO else Tint.GREY))
+        if (was != on) Halo.post(IslandEvent("focus", Kind.FOCUS, if (on) tr("Activé", "On") else tr("Désactivé", "Off"), accent = if (on) Tint.INDIGO else Tint.GREY))
     }
 
     private val devices = object : AudioDeviceCallback() {
@@ -121,7 +121,7 @@ class SystemSource(private val c: Context, private val onPower: (screenOn: Boole
             val dev = added.firstOrNull { it.isSink && it.type in EXTERNAL } ?: return
             val wired = dev.type !in WIRELESS
             val pct = if (wired) -1 else batteryOf(dev.address)
-            Halo.post(IslandEvent("audio", Kind.BLUETOOTH, dev.productName?.toString().takeUnless { it.isNullOrBlank() || it == Build.MODEL } ?: "Écouteurs", if (wired) "Branché" else "Connecté",
+            Halo.post(IslandEvent("audio", Kind.BLUETOOTH, dev.productName?.toString().takeUnless { it.isNullOrBlank() || it == Build.MODEL } ?: tr("Écouteurs", "Headphones"), if (wired) tr("Branché", "Plugged in") else tr("Connecté", "Connected"),
                 progress = if (pct in 0..100) pct / 100f else -1f, accent = if (pct >= 0) Tint.GREEN else 0, payload = R.drawable.ic_headphones))
         }
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) { if (removed.any { it.isSink && it.type in EXTERNAL }) Halo.remove("audio") }
@@ -137,11 +137,11 @@ class SystemSource(private val c: Context, private val onPower: (screenOn: Boole
 
     private fun signal(bars: Int, wifi: Boolean) { if (bars == Halo.signal && wifi == Halo.wifi) return; Halo.signal = bars; Halo.wifi = wifi; if (Prefs.motif > 0) Halo.onEngine?.invoke() }
     private fun net(t: String, icon: Int, col: Int) = Halo.post(IslandEvent("net", Kind.NETWORK, t, accent = col, payload = icon))
-    private val lost = Runnable { if (!online && !offline) { offline = true; signal(0, false); if (screenOn) net("Hors ligne", R.drawable.ic_wifi_off, Tint.ORANGE) } }
+    private val lost = Runnable { if (!online && !offline) { offline = true; signal(0, false); if (screenOn) net(tr("Hors ligne", "Offline"), R.drawable.ic_wifi_off, Tint.ORANGE) } }
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(n: Network) {
             val wifi = cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            Halo.ui.post { online = true; Halo.ui.removeCallbacks(lost); if (offline) { offline = false; if (screenOn) net(if (wifi) "Wi-Fi" else "En ligne", R.drawable.ic_wifi, Tint.GREEN) } }
+            Halo.ui.post { online = true; Halo.ui.removeCallbacks(lost); if (offline) { offline = false; if (screenOn) net(if (wifi) "Wi-Fi" else tr("En ligne", "Online"), R.drawable.ic_wifi, Tint.GREEN) } }
         }
         /** Android prévient quand la force change ; l'island ne se redessine que si le nombre de barres bouge. */
         override fun onCapabilitiesChanged(n: Network, k: NetworkCapabilities) {

@@ -65,13 +65,21 @@ object Web {
     }
 
     private var restored = false; private var newsAt = 0L
+    /** La langue a changé : les prochains articles viendront des sites de cette langue. */
+    fun stale() { newsAt = 0; tried.remove("news") }
+
+    private fun saved() = Prefs.layout?.let(LayoutCodec::decode)?.pages.orEmpty().flatten().mapNotNull { it.item as? WidgetItem }
+    private fun lacks(z: Int) = if (z == NewsOpt.STARS) Prefs.stars.map(Feeds::name).let { s -> news.none { it.source in s } } else z > 0 && news.none { Feeds.zone(it.source) == z }
+
+    /** Pour l'écran verrouillé et la veille : ceux de l'accueil sont chargés en même temps, une seule fois pour tous. */
+    fun board() = refresh(saved().filter { it.type == WidgetType.NEWS } + WidgetItem("board", WidgetType.NEWS, NewsOpt.of(NewsOpt.STARS, 0)))
 
     /** Appelé quand l'accueil s'affiche : ne charge que ce que ses widgets montrent. */
     fun refresh(items: List<WidgetItem>, force: Boolean = false) {
         val live = items.filter(::online); if (live.isEmpty()) return
-        if (!restored) { restored = true; restore(live); return }
+        if (!restored) { restored = true; restore(live, live + saved()); return }
         for (w in live) when (w.type) {
-            WidgetType.NEWS -> job("news", newsAt, force) { val l = loadNews(); if (l.isEmpty()) null else { save("news3", l.joinToString("\n") { n -> listOf(n.title, n.link, n.time, n.image, n.source, n.text).joinToString("\t") }); { news = l; newsAt = System.currentTimeMillis() } } }
+            WidgetType.NEWS -> job("news", if (lacks(NewsOpt.zone(w.opt))) 0 else newsAt, force) { val l = loadNews(live.filter { it.type == WidgetType.NEWS }.map { NewsOpt.zone(it.opt) }); if (l.isEmpty()) null else { save("news3", l.joinToString("\n") { n -> listOf(n.title, n.link, n.time, n.image, n.source, n.text).joinToString("\t") }); { news = l; newsAt = System.currentTimeMillis() } } }
             WidgetType.WEATHER, WidgetType.BIGDATE -> for (c in towns(w)) job("w" + c.name, weather[c.name]?.at ?: 0, force) { val raw = loadWeather(c); val v = parseWeather(raw, System.currentTimeMillis()); save("w" + c.name, raw); { weather[c.name] = v } }
             WidgetType.SPORT -> for ((id, _) in Leagues.many(w.opt)) job("s$id", sport[id]?.at ?: 0, force) { val raw = loadSport(id); val v = parseSport(raw, System.currentTimeMillis()); save("s$id", raw.toString()); { sport[id] = v } }
             else -> {}
@@ -90,11 +98,11 @@ object Web {
     private fun save(k: String, s: String) { runCatching { file(k).writeText(s) } }
 
     /** Au démarrage : on montre tout de suite les dernières informations, puis on les rafraîchit. */
-    private fun restore(live: List<WidgetItem>) = net.execute {
+    private fun restore(live: List<WidgetItem>, all: List<WidgetItem>) = net.execute {
         fun <T> old(k: String, f: (String, Long) -> T): T? = runCatching { val x = file(k); if (x.exists()) f(x.readText(), x.lastModified()) else null }.getOrNull()
         val n = old("news3") { s, t -> s.lines().mapNotNull { l -> l.split('\t').takeIf { it.size == 6 }?.let { News(it[0], it[1], it[2].toLong(), it[3], it[4], it[5]) } } to t }
-        val w = live.filter(::sky).flatMap(::towns).distinct().mapNotNull { c -> old("w" + c.name, ::parseWeather)?.let { c.name to it } }
-        val s = live.filter { it.type == WidgetType.SPORT }.flatMap { Leagues.many(it.opt) }.map { it.first }.distinct().mapNotNull { id -> old("s$id") { r, t -> parseSport(JSONObject(r), t) }?.let { id to it } }
+        val w = all.filter(::sky).flatMap(::towns).distinct().mapNotNull { c -> old("w" + c.name, ::parseWeather)?.let { c.name to it } }
+        val s = all.filter { it.type == WidgetType.SPORT }.flatMap { Leagues.many(it.opt) }.map { it.first }.distinct().mapNotNull { id -> old("s$id") { r, t -> parseSport(JSONObject(r), t) }?.let { id to it } }
         // Images de plus de dix jours : supprimées de ce cache, qui n'appartient qu'à Halo.
         runCatching { dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 10 * 86_400_000L }?.forEach { it.delete() } }
         Halo.ui.post { if (n != null) { news = n.first; newsAt = n.second }; weather.putAll(w); sport.putAll(s); Halo.changed(); refresh(live) }
@@ -102,21 +110,24 @@ object Web {
 
     // --- Actualité ---
 
-    private fun loadNews(): List<News> {
+    private fun loadNews(zones: List<Int>): List<News> {
         // Quatre sites à la fois : un site lent ne retient pas les autres.
         val crew = java.util.concurrent.Executors.newFixedThreadPool(4) { r -> Thread(r, "halo-news").apply { priority = Thread.MIN_PRIORITY } }; Prefs.addAbroad()
-        val got = try { Prefs.newsSites.map { h -> h to crew.submit(java.util.concurrent.Callable { runCatching { site(h) }.getOrDefault(emptyList()) }) }.associate { (h, f) -> h to f.get() } } finally { crew.shutdown() }
+        val lead = Prefs.stars; val names = lead.map(Feeds::name).toSet()
+        // Si seuls les médias mis en avant sont montrés, les autres sites ne sont pas interrogés.
+        val hosts = ((if (zones.all { it == NewsOpt.STARS }) emptyList() else Prefs.newsSites.let { it + Feeds.missing(zones, it, Lang.english) }) + (if (NewsOpt.STARS in zones || Prefs.board) lead else emptyList())).distinct()
+        val got = try { hosts.map { h -> h to crew.submit(java.util.concurrent.Callable { runCatching { site(h, h in lead) }.getOrDefault(emptyList()) }) }.associate { (h, f) -> h to f.get() } } finally { crew.shutdown() }
         val all = got.values.flatten()
         if (all.isNotEmpty()) silent = got.filterValues { it.isEmpty() }.keys
-        return (1..3).flatMap { z -> Feeds.mix(all.filter { Feeds.zone(it.source) == z }, System.currentTimeMillis(), 24, if (z == 1) 6 else 8) }
+        return (1..3).flatMap { z -> val l = all.filter { Feeds.zone(it.source) == z }; Feeds.mix(l, System.currentTimeMillis(), 30 + Feeds.MANY * l.mapTo(HashSet()) { it.source }.count { it in names }, if (z == 1) Feeds.FEW else 8, names) }
     }
 
     /** WordPress donne la photo de chaque article ; les autres sites passent par leur flux RSS. */
-    fun site(host: String): List<News> {
-        val name = Feeds.name(host)
-        Feeds.site(host)?.feed?.takeIf { it.isNotEmpty() }?.let { return Feeds.rss(text(it), name) }
+    fun site(host: String, many: Boolean = false): List<News> {
+        val name = Feeds.name(host); val max = if (many) Feeds.MANY else 12
+        Feeds.site(host)?.feed?.takeIf { it.isNotEmpty() }?.let { return Feeds.rss(text(it), name, max) }
         if (host != "radiookapi.net" && host != "depeche.cd") runCatching {
-            val a = org.json.JSONArray(text("https://$host/wp-json/wp/v2/posts?per_page=6&_embed=wp:featuredmedia&_fields=title,link,date_gmt,excerpt,_links.wp:featuredmedia,_embedded.wp:featuredmedia"))
+            val a = org.json.JSONArray(text("https://$host/wp-json/wp/v2/posts?per_page=${if (many) Feeds.MANY else Feeds.FEW}&_embed=wp:featuredmedia&_fields=title,link,date_gmt,excerpt,_links.wp:featuredmedia,_embedded.wp:featuredmedia"))
             val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
             val l = (0 until a.length()).mapNotNull { i ->
                 val o = a.getJSONObject(i); val m = o.optJSONObject("_embedded")?.optJSONArray("wp:featuredmedia")?.optJSONObject(0); val s = m?.optJSONObject("media_details")?.optJSONObject("sizes")
@@ -126,7 +137,7 @@ object Web {
             }
             if (l.isNotEmpty()) return l
         }
-        return Feeds.rss(text("https://$host/feed/"), name)
+        return Feeds.rss(text("https://$host/feed/"), name, max)
     }
 
     /** Essaie un site avant de l'ajouter. */
@@ -134,16 +145,16 @@ object Web {
 
     // --- Météo et villes (Open-Meteo) ---
 
-    private fun search(q: String): List<City> {
-        val a = JSONObject(text("https://geocoding-api.open-meteo.com/v1/search?name=${enc(q)}&count=20&language=fr&format=json")).optJSONArray("results") ?: return emptyList()
+    private fun search(q: String, lang: String): List<City> {
+        val a = JSONObject(text("https://geocoding-api.open-meteo.com/v1/search?name=${enc(q)}&count=20&language=$lang&format=json")).optJSONArray("results") ?: return emptyList()
         return (0 until a.length()).map(a::getJSONObject).filter { it.optString("feature_code").startsWith("PPL") && it.has("timezone") }.map { City(it.getString("name"), it.getString("timezone"), it.getDouble("latitude"), it.getDouble("longitude"), it.optString("country")) }
     }
 
     /** Toutes les villes du monde ; la réponse arrive sur le thread principal. */
-    fun cities(q: String, done: (List<City>) -> Unit) { if (online(Halo.app)) net.execute { val l = runCatching { search(q) }.getOrDefault(emptyList()); Halo.ui.post { done(l) } } }
+    fun cities(q: String, done: (List<City>) -> Unit) { if (online(Halo.app)) net.execute { val l = runCatching { search(q, Lang.code) }.getOrDefault(emptyList()); Halo.ui.post { done(l) } } }
 
     private fun loadWeather(c: City): String {
-        val p = if (c.lat != 0.0 || c.lon != 0.0) c else search(c.name.substringBefore(" (")).let { l -> l.firstOrNull { it.zone == c.zone } ?: l.first() }
+        val p = if (c.lat != 0.0 || c.lon != 0.0) c else search(c.name.substringBefore(" ("), "fr").let { l -> l.firstOrNull { it.zone == c.zone } ?: l.first() }
         return text("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5")
     }
 

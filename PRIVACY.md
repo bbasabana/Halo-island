@@ -6,7 +6,7 @@ Halo lit des informations sensibles, comme les notifications. Ce document dit pr
 
 - Les notifications sont traitées en mémoire. Elles ne sont ni enregistrées ni envoyées.
 - Aucun compte, aucune publicité, aucune mesure d'audience, aucun serveur Halo.
-- Internet sert uniquement aux widgets actualité, météo et sport, et à la recherche de villes.
+- Internet sert uniquement à l'actualité (widget, écran verrouillé, veille), aux widgets météo et sport, et à la recherche de villes.
 
 ## Ce que Halo lit
 
@@ -35,7 +35,7 @@ Tout le réseau passe par un seul fichier, `service/Web.kt`, uniquement en HTTPS
 
 | Destinataire | Ce qui est envoyé | Quand |
 |---|---|---|
-| Sites d'actualité suivis | Une demande d'articles et de photos | Widget actualité présent, ou site ajouté |
+| Sites d'actualité suivis | Une demande d'articles et de photos | Widget actualité présent, écran verrouillé ou veille « Actualité » choisis, ou site ajouté |
 | Open-Meteo | Les villes choisies (nom ou coordonnées), le texte cherché | Widget avec météo, ou recherche de ville |
 | TheSportsDB | Les championnats choisis | Widget sport présent |
 
@@ -45,4 +45,4 @@ Toucher un article affiche son résumé dans Halo, sans nouvelle demande d'artic
 
 ## Tout retirer
 
-*Paramètres → Accessibilité* et *Paramètres → Accès aux notifications* coupent chaque accès. Sans widget actualité, météo ou sport, et sans recherche de ville, Halo ne se connecte pas.
+*Paramètres → Accessibilité* et *Paramètres → Accès aux notifications* coupent chaque accès. Sans widget actualité, météo ou sport, sans écran verrouillé ni veille « Actualité », et sans recherche de ville, Halo ne se connecte pas.

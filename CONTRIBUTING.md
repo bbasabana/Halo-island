@@ -42,6 +42,16 @@ adb shell am broadcast -n app.halo.island/app.halo.ui.DemoReceiver --ei n 0 --es
 
 `n` va de 0 à 13. `do` accepte `expand`, `hub` ou `close`. Seul `adb` peut appeler ce récepteur.
 
+## Ajouter un texte
+
+L'app parle français et anglais. Chaque texte affiché porte ses deux versions, côte à côte :
+
+```kotlin
+tr("Changer la photo", "Change photo")
+```
+
+Une liste de textes se déclare avec `get()`, jamais figée dans un `val` : sinon elle garderait l'ancienne langue après un changement. `LangTest` échoue si un texte accentué n'a pas d'anglais ou si une liste est figée. Les clés enregistrées (villes, dossiers) restent en français ; seul leur affichage est traduit.
+
 ## Ajouter un site d'actualité
 
 Ajoute une ligne à `Feeds.sites`, dans `core/Feeds.kt` :
@@ -49,6 +59,7 @@ Ajoute une ligne à `Feeds.sites`, dans `core/Feeds.kt` :
 ```kotlin
 Site("exemple.cd", "Exemple")                                       // site WordPress congolais
 Site("exemple.com", "Exemple", 3, "https://exemple.com/rss")        // rubrique Monde, avec son flux
+Site("example.org", "Example", 3, "https://example.org/rss", true)  // le même en anglais
 ```
 
 La rubrique vaut 1 pour le Congo, 2 pour l'Afrique et 3 pour le monde. Un site qui bloque les accès automatiques ne doit pas être contourné.

@@ -17,8 +17,8 @@ android {
         applicationId = "app.halo.island"
         minSdk = 29 // Galaxy S20 (Android 10) et plus
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     signingConfigs {

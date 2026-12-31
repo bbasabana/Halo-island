@@ -1,5 +1,6 @@
 package app.halo.ui
 
+import app.halo.core.tr
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -80,7 +81,7 @@ fun oval(color: ColorStateList, w: Int, pad: Int) = android.graphics.drawable.In
     }
 
     val PALETTE = listOf(0xFFFF9F0A, 0xFFFFD60A, 0xFF30D158, 0xFF2FD8C4, 0xFF40C8E0, 0xFF409CFF, 0xFF7D7AFF, 0xFFB57BFF, 0xFFFF5FA2, 0xFFFF453A, 0xFFC8A27A, 0xFF9CC4FF, 0xFFFFFFFF, 0xFF8E8E93).map { it.toInt() }
-    private val COLORS = listOf("Orange", "Jaune", "Vert", "Menthe", "Turquoise", "Bleu", "Indigo", "Violet", "Rose", "Rouge", "Sable", "Bleu clair", "Blanc", "Gris")
+    private val COLORS get() = listOf("Orange", tr("Jaune", "Yellow"), tr("Vert", "Green"), tr("Menthe", "Mint"), "Turquoise", tr("Bleu", "Blue"), "Indigo", tr("Violet", "Purple"), tr("Rose", "Pink"), tr("Rouge", "Red"), tr("Sable", "Sand"), tr("Bleu clair", "Light blue"), tr("Blanc", "White"), tr("Gris", "Grey"))
 
     /** Rangée de pastilles de couleur. */
     fun colors(c: Context, selected: () -> Int, pick: (Int) -> Unit): View {

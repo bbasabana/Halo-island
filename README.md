@@ -41,9 +41,9 @@ Dans *Halo → Island → Batterie et réseau*, choisis ton univers : Classique,
 
 ![Les cinq thèmes de batterie et de réseau](docs/images/battery-themes.png)
 
-**Mon pays** prend le pays du fuseau horaire du téléphone, sans localisation. Touche son nom pour en choisir un autre : la recherche couvre tous les pays. Le drapeau entoure la batterie et ses couleurs passent aux barres du réseau.
+**Mon pays** prend le pays du fuseau horaire du téléphone, sans localisation. Touche son nom pour en choisir un autre : les 54 pays d'Afrique sont proposés en premier, puis le reste du monde, et la recherche couvre tous les pays. Le drapeau entoure la batterie et ses couleurs passent aux barres du réseau.
 
-![Le thème Mon pays avec seize drapeaux](docs/images/battery-countries.png)
+![Le thème Mon pays avec trente-six drapeaux](docs/images/battery-countries.png)
 
 ### Animation de charge
 
@@ -55,7 +55,7 @@ Liquide, Énergie ou Orbite, avec le pourcentage et l'heure de fin. La couleur s
 
 - **9 modèles** qui rangent les apps par thème, avec un retour possible au rangement précédent.
 - **22 widgets :** horloges, heures du monde, météo, actualité, sport, musique, batterie, notes, boutons rapides, boussole…
-- **Actualité :** grande photo, magazine ou liste. Toucher un article ouvre une fenêtre de lecture avec le résumé fourni par le site ; on passe d'un article à l'autre en glissant, et « Lire la suite » ouvre le site.
+- **Actualité :** grande photo, magazine ou liste. Toucher un article ouvre une fenêtre de lecture avec le résumé fourni par le site ; on passe d'un article à l'autre en glissant, et « Lire la suite » ouvre le site. Le widget se fait aussi glisser au doigt, et son bouton liste montre tous les articles reçus, avec un filtre par média.
 - **Météo :** jusqu'à 4 villes par widget, même en miniature.
 - **Sport :** 14 compétitions, jusqu'à 4 par widget, qui défilent.
 - **Widgets des autres apps**, déplaçables et redimensionnables. Les voisins s'écartent pendant le déplacement.
@@ -67,13 +67,15 @@ Liquide, Énergie ou Orbite, avec le pourcentage et l'heure de fin. La couleur s
 
 ### Écran verrouillé et fond d'écran
 
-Six horloges, les notifications empilées et ta photo animée au réveil de l'écran. Cet habillage se place **devant** le verrouillage d'Android : l'empreinte, le visage ou le code restent obligatoires.
+Deux styles : **Horloge** (six horloges, les notifications empilées et ta photo animée au réveil de l'écran) et **Actualité** (une carte par article, à faire glisser sans déverrouiller). Le style Actualité montre DecryptEco au départ ; jusqu'à cinq médias se choisissent dans *Halo → Écran*. Quand Halo est l'accueil par défaut, son écran verrouillé est actif, et tu peux le changer ou le couper à tout moment. Cet habillage se place **devant** le verrouillage d'Android : l'empreinte, le visage ou le code restent obligatoires.
 
 ![Horloges de l'écran verrouillé](docs/images/lock.png)
 
+![Actualité sur l'écran verrouillé et en veille](docs/images/news-lock.png)
+
 ### Écran de veille
 
-Trois animations sur fond noir (Soie, Galaxie, Sphère) avec l'heure, la météo, la batterie, le prochain réveil et le **nombre** de notifications, jamais leur contenu.
+Trois animations sur fond noir (Soie, Galaxie, Sphère) et un style **Actualité** qui fait défiler les articles, avec l'heure, la météo, la batterie, le prochain réveil et le **nombre** de notifications, jamais leur contenu.
 
 Il utilise l'écran de veille d'Android, qui se lance pendant la charge : *Halo → Écran → Activer*. Le mouvement est continu pendant trois minutes, puis dure quinze secondes par minute. Il s'arrête sans courant, en économie d'énergie ou si le téléphone chauffe. L'affichage se décale de quelques pixels chaque minute pour ne pas marquer l'écran.
 
@@ -86,7 +88,7 @@ Il utilise l'écran de veille d'Android, qui se lance pendant la charge : *Halo 
 | Android | 10 (API 29) ou plus récent |
 | Testé sur | Galaxy S24 Ultra, Android 16 |
 | Prévu pour | Galaxy S20 et suivants, Tecno, et tout appareil à caméra centrée |
-| Interface | Français uniquement |
+| Langues | Français et anglais : celle du téléphone par défaut, au choix dans *Halo → Island → Langue* |
 
 L'island calcule sa taille à partir du poinçon déclaré par l'écran : il n'y a pas de liste de modèles à tenir à jour. Un essai sur un autre téléphone est la contribution la plus utile du moment.
 
@@ -130,7 +132,7 @@ SHA-256 : 11c575c85e62e165f174c7f30feb89fc734c065a9cc7f4f23f12a270de1bfb12
 | Téléphone | Répondre et refuser depuis l'island |
 | Bluetooth | Afficher la batterie des écouteurs |
 | Ne pas déranger | Changer la sonnerie et le mode concentration |
-| Internet | Widgets actualité, météo et sport, et recherche de villes |
+| Internet | Actualité (widget, écran verrouillé, veille), météo, sport et recherche de villes |
 
 Halo n'a ni compte, ni publicité, ni mesure d'audience. Le détail de ce qui est lu, gardé et envoyé est dans [PRIVACY.md](PRIVACY.md).
 
@@ -164,7 +166,7 @@ Gradle trouve le SDK par `ANDROID_HOME`, ou par la ligne `sdk.dir=…` du fichie
 Sans fichier `keystore.properties`, la version `release` est signée avec la clé de debug de ta machine. Android refuse de l'installer par-dessus la version officielle : désinstalle d'abord celle-ci, ce qui efface ses réglages.
 
 ```bash
-./gradlew testDebugUnitTest   # 66 tests, sans téléphone ni émulateur
+./gradlew testDebugUnitTest   # 80 tests, sans téléphone ni émulateur
 ./gradlew lintDebug
 ```
 

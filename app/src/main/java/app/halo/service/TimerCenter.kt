@@ -38,13 +38,13 @@ object TimerCenter {
     fun show() {
         if (ring != null) { alarm(); return }
         val end = Prefs.sp.getLong("timerEnd", 0); val left = Prefs.sp.getLong("timerLeft", 0)
-        if (left > 0) { event("Minuteur en pause", 0, formatClock(left), IslandAction("Reprendre", R.drawable.ic_play_arrow, Role.POSITIVE) { start(Halo.app, left) }); return }
+        if (left > 0) { event(tr("Minuteur en pause", "Timer paused"), 0, formatClock(left), IslandAction(tr("Reprendre", "Resume"), R.drawable.ic_play_arrow, Role.POSITIVE) { start(Halo.app, left) }); return }
         if (end <= System.currentTimeMillis()) return
-        event("Minuteur", end, "", IslandAction("Pause", R.drawable.ic_pause) { pause() })
+        event(tr("Minuteur", "Timer"), end, "", IslandAction("Pause", R.drawable.ic_pause) { pause() })
     }
 
     private fun event(title: String, end: Long, text: String, first: IslandAction) = Halo.post(
-        IslandEvent(KEY, Kind.TIMER, title, text, clockBase = end, countDown = true, actions = listOf(first, IslandAction("Annuler", R.drawable.ic_close, Role.DESTRUCTIVE) { cancel() }))
+        IslandEvent(KEY, Kind.TIMER, title, text, clockBase = end, countDown = true, actions = listOf(first, IslandAction(tr("Annuler", "Cancel"), R.drawable.ic_close, Role.DESTRUCTIVE) { cancel() }))
     )
 
     private fun pause() {
@@ -70,7 +70,7 @@ object TimerCenter {
         Halo.ui.postDelayed(quiet, 30_000)
     }
 
-    private fun alarm() = Halo.post(IslandEvent(KEY, Kind.ALARM, "Minuteur terminé", "C'est l'heure", actions = listOf(IslandAction("Arrêter", R.drawable.ic_close, Role.DESTRUCTIVE) { cancel() })))
+    private fun alarm() = Halo.post(IslandEvent(KEY, Kind.ALARM, tr("Minuteur terminé", "Timer done"), tr("C'est l'heure", "Time's up"), actions = listOf(IslandAction(tr("Arrêter", "Stop"), R.drawable.ic_close, Role.DESTRUCTIVE) { cancel() })))
 
     private fun stopRing() { Halo.ui.removeCallbacks(quiet); runCatching { ring?.stop() }; ring = null }
 }

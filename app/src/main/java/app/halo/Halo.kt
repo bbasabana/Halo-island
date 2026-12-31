@@ -8,6 +8,9 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import app.halo.core.*
+import app.halo.home.HomeActivity
+import app.halo.service.Web
+import app.halo.ui.Motif
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -23,6 +26,7 @@ class HaloApp : Application() {
             next?.uncaughtException(t, e)
         }
     }
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); Halo.language() }
 }
 
 /** Notification prête à afficher sur l'écran verrouillé. */
@@ -48,7 +52,14 @@ object Halo {
     val replies = HashMap<String, (String) -> Unit>()
     private val watchers = LinkedHashSet<() -> Unit>()
 
-    fun init(c: Context) { app = c.applicationContext; Prefs.sp = app.getSharedPreferences("halo", Context.MODE_PRIVATE); Prefs.sp.getString("places", null)?.let(Cities::restore) }
+    fun init(c: Context) { app = c.applicationContext; Prefs.sp = app.getSharedPreferences("halo", Context.MODE_PRIVATE); Prefs.sp.getString("places", null)?.let(Cities::restore); language() }
+
+    /** Langue choisie dans les réglages, sinon celle du téléphone. À rappeler quand l'une des deux change. */
+    fun language() {
+        val phone = android.os.LocaleList.getDefault().let { l -> (0 until l.size()).map { l[it].language } }
+        val en = Lang.english(Prefs.lang, phone); if (en == Lang.english) return
+        Lang.english = en; Web.stale(); changed(); onEngine?.invoke()
+    }
 
     /** L'écran de veille est affiché : l'island se retire pour ne pas marquer l'écran. */
     var dreaming = false; private set
@@ -74,6 +85,10 @@ object Prefs {
     lateinit var sp: SharedPreferences
     private fun f(k: String, d: Float) = sp.getFloat(k, d)
     val geometry get() = IslandPrefs(f("scale", 1f), f("width", 0f), f("y", 0f), f("x", 0f))
+    /** Langue de l'app : « fr », « en » ou vide pour suivre le téléphone. */
+    var lang get() = sp.getString("lang", "").orEmpty(); set(v) = sp.edit().putString("lang", v).apply()
+    /** La suggestion de langue ne se pose qu'une fois. */
+    var langAsked get() = sp.getBoolean("langAsked", false); set(v) = sp.edit().putBoolean("langAsked", v).apply()
     var hideIdle get() = sp.getBoolean("hideIdle", false); set(v) = sp.edit().putBoolean("hideIdle", v).apply()
     var tapExpands get() = sp.getBoolean("tapExpands", true); set(v) = sp.edit().putBoolean("tapExpands", v).apply()
     var hideLocked get() = sp.getBoolean("hideLocked", true); set(v) = sp.edit().putBoolean("hideLocked", v).apply()
@@ -81,9 +96,18 @@ object Prefs {
     var motif get() = sp.getInt("motif", 0); set(v) = sp.edit().putInt("motif", v).apply()
     var country get() = sp.getString("country", "").orEmpty(); set(v) = sp.edit().putString("country", v).apply()
     var chargeStyle get() = sp.getInt("chargeStyle", 0); set(v) = sp.edit().putInt("chargeStyle", v).apply()
-    /** Écran de veille : 0 soie, 1 galaxie, 2 sphère. */
+    /** Écran de veille : 0 soie, 1 galaxie, 2 sphère, 3 actualité. */
     var standby get() = sp.getInt("standby", 0); set(v) = sp.edit().putInt("standby", v).apply()
-    var lockScreen get() = sp.getBoolean("lockScreen", false); set(v) = sp.edit().putBoolean("lockScreen", v).apply()
+    /** Sans choix de l'utilisateur, l'écran verrouillé Halo suit l'accueil : actif si Halo est l'accueil par défaut. */
+    var lockScreen get() = if (sp.contains("lockScreen")) sp.getBoolean("lockScreen", false) else HomeActivity.held(Halo.app); set(v) = sp.edit().putBoolean("lockScreen", v).apply()
+    /** Écran verrouillé : 0 horloge et photo, 1 actualité. */
+    var lockStyle get() = sp.getInt("lockStyle", 0); set(v) = sp.edit().putInt("lockStyle", v).apply()
+    /** Le choix de l'écran verrouillé n'est proposé qu'une fois. */
+    var lockTold get() = sp.getBoolean("lockTold", false); set(v) = sp.edit().putBoolean("lockTold", v).apply()
+    /** Médias mis en avant : écran verrouillé, veille, et davantage d'articles dans les widgets. */
+    var stars: List<String> get() = sp.getString("stars", null)?.split(',')?.filter { it.isNotEmpty() }?.ifEmpty { null } ?: Feeds.stars(Lang.english, Motif.here()); set(v) = sp.edit().putString("stars", v.joinToString(",")).apply()
+    /** L'actualité s'affiche hors de l'accueil. */
+    val board get() = lockStyle == 1 && lockScreen || standby == 3
     var clockStyle get() = sp.getInt("clockStyle", 0); set(v) = sp.edit().putInt("clockStyle", v).apply()
     var clockColor get() = sp.getInt("clockColor", -1); set(v) = sp.edit().putInt("clockColor", v).apply()
     var dockStyle get() = sp.getInt("dockStyle", 0); set(v) = sp.edit().putInt("dockStyle", v).apply()
@@ -96,7 +120,7 @@ object Prefs {
     /** Couleur d'accent des widgets et couleur des icônes monochromes. */
     var accent get() = sp.getInt("accent", 0xFFFF9F0A.toInt()); set(v) = sp.edit().putInt("accent", v).apply()
     var iconTint get() = sp.getInt("iconTint", 0xFF9CC4FF.toInt()); set(v) = sp.edit().putInt("iconTint", v).apply()
-    var newsSites: List<String> get() = sp.getString("newsSites", null)?.split(',')?.filter { it.isNotEmpty() } ?: Feeds.basic; set(v) = sp.edit().putString("newsSites", v.joinToString(",")).putBoolean("newsAbroad", true).apply()
+    var newsSites: List<String> get() = sp.getString("newsSites", null)?.split(',')?.filter { it.isNotEmpty() } ?: Feeds.basic(Lang.english, Motif.here()); set(v) = sp.edit().putString("newsSites", v.joinToString(",")).putBoolean("newsAbroad", true).apply()
     /** Un choix de sites fait avant l'arrivée des rubriques Afrique et Monde : on les ajoute une seule fois. */
     fun addAbroad() { if (sp.contains("newsSites") && !sp.getBoolean("newsAbroad", false)) newsSites = (newsSites + Feeds.abroad).distinct() }
     fun note(id: String) = sp.getString("note_$id", "").orEmpty()

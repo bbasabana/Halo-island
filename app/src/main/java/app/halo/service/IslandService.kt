@@ -113,7 +113,7 @@ class IslandService : AccessibilityService(), IslandHost {
         update()
         if (send == null) return
         val et = EditText(ctx).apply {
-            hint = "Répondre…"; setTextColor(Color.WHITE); setHintTextColor(Tint.GREY); textSize = 15f; isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_SEND
+            hint = tr("Répondre…", "Reply…"); setTextColor(Color.WHITE); setHintTextColor(Tint.GREY); textSize = 15f; isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_SEND
             background = GradientDrawable().apply { setColor(Tint.FILL); cornerRadius = 21 * d }
             setPadding((16 * d).toInt(), 0, (16 * d).toInt(), 0)
             setOnEditorActionListener { t, _, _ -> t.text.toString().trim().takeIf { it.isNotEmpty() }?.let(send); true }

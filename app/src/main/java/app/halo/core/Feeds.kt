@@ -5,14 +5,16 @@ data class News(val title: String, val link: String, val time: Long, val image: 
 
 /** Réglage du widget Actualité : « rubrique;style ». */
 object NewsOpt {
-    val STYLES = listOf("Grande photo", "Magazine", "Liste")
-    fun zone(o: String) = (o.substringBefore(';').toIntOrNull() ?: 0).coerceIn(0, 3)
+    val STYLES get() = listOf(tr("Grande photo", "Big photo"), "Magazine", tr("Liste", "List"))
+    /** 0 tout, 1 Congo, 2 Afrique, 3 monde, 4 les médias mis en avant. */
+    const val STARS = 4
+    fun zone(o: String) = o.substringBefore(';').toIntOrNull()?.takeIf { it in 0..STARS } ?: 0
     fun style(o: String) = (o.substringAfter(';', "0").toIntOrNull() ?: 0).coerceIn(0, 2)
     fun of(zone: Int, style: Int) = "$zone;$style"
 }
 
 /** Site suivi : [host] sert d'identifiant. [zone] : 1 Congo, 2 Afrique, 3 monde. [feed] : adresse du flux si elle est particulière. */
-data class Site(val host: String, val name: String, val zone: Int = 1, val feed: String = "")
+data class Site(val host: String, val name: String, val zone: Int = 1, val feed: String = "", val english: Boolean = false)
 
 /** Lecture des flux, sans rien d'Android : tout se teste sur l'ordinateur. */
 object Feeds {
@@ -22,23 +24,40 @@ object Feeds {
         Site("rfi.fr/afrique", "RFI Afrique", 2, "https://www.rfi.fr/fr/afrique/rss"), Site("bbc.com/afrique", "BBC Afrique", 2, "https://feeds.bbci.co.uk/afrique/rss.xml"), Site("fr.africanews.com", "Africanews", 2, "https://fr.africanews.com/feed/rss"),
         Site("france24.com/afrique", "France 24 Afrique", 2, "https://www.france24.com/fr/afrique/rss"), Site("jeuneafrique.com", "Jeune Afrique", 2, "https://www.jeuneafrique.com/feed/"), Site("lemonde.fr/afrique", "Le Monde Afrique", 2, "https://www.lemonde.fr/afrique/rss_full.xml"),
         Site("france24.com", "France 24", 3, "https://www.france24.com/fr/rss"), Site("rfi.fr/monde", "RFI Monde", 3, "https://www.rfi.fr/fr/monde/rss"), Site("news.un.org", "ONU Info", 3, "https://news.un.org/feed/subscribe/fr/news/all/rss.xml"),
-        Site("lemonde.fr", "Le Monde", 3, "https://www.lemonde.fr/international/rss_full.xml"), Site("courrierinternational.com", "Courrier international", 3, "https://www.courrierinternational.com/feed/all/rss.xml"), Site("fr.euronews.com", "Euronews", 3, "https://fr.euronews.com/rss"))
-    val ZONES = listOf("Tout", "Congo", "Afrique", "Monde")
+        Site("lemonde.fr", "Le Monde", 3, "https://www.lemonde.fr/international/rss_full.xml"), Site("courrierinternational.com", "Courrier international", 3, "https://www.courrierinternational.com/feed/all/rss.xml"), Site("fr.euronews.com", "Euronews", 3, "https://fr.euronews.com/rss"),
+        Site("bbc.com/africa", "BBC Africa", 2, "https://feeds.bbci.co.uk/news/world/africa/rss.xml", true), Site("rfi.fr/en/africa", "RFI Africa", 2, "https://www.rfi.fr/en/africa/rss", true), Site("africanews.com", "Africanews English", 2, "https://www.africanews.com/feed/rss", true), Site("france24.com/en/africa", "France 24 Africa", 2, "https://www.france24.com/en/africa/rss", true),
+        Site("bbc.com/world", "BBC World", 3, "https://feeds.bbci.co.uk/news/world/rss.xml", true), Site("france24.com/en", "France 24 English", 3, "https://www.france24.com/en/rss", true), Site("news.un.org/en", "UN News", 3, "https://news.un.org/feed/subscribe/en/news/all/rss.xml", true), Site("aljazeera.com", "Al Jazeera", 3, "https://www.aljazeera.com/xml/rss/all.xml", true))
+    val ZONES get() = listOf(tr("Tout", "All"), "Congo", tr("Afrique", "Africa"), tr("Monde", "World"), tr("Mes médias", "My outlets"))
     /** Sites suivis hors du Congo au départ. */
     val abroad = listOf("rfi.fr/afrique", "bbc.com/afrique", "fr.africanews.com", "france24.com", "rfi.fr/monde", "news.un.org")
-    val basic = sites.take(5).map { it.host } + abroad
+    private val congo = sites.take(5).map { it.host }
+    private val abroadEnglish = listOf("bbc.com/africa", "rfi.fr/en/africa", "africanews.com", "bbc.com/world", "france24.com/en", "news.un.org/en")
+    /** Sites suivis tant que rien n'est choisi. En anglais, la presse congolaise (en français) n'est proposée d'office qu'aux deux Congo. */
+    fun basic(english: Boolean, country: String) = if (!english) congo + abroad else (if (country == "CD" || country == "CG") congo else emptyList()) + abroadEnglish
+    /** Médias mis en avant tant que rien n'est choisi : plus d'articles, et l'écran verrouillé « Actualité ». */
+    fun stars(english: Boolean, country: String) = listOf(if (!english || country == "CD" || country == "CG") "decrypt-eco.net" else "bbc.com/africa")
+    /** Nombre d'articles demandés à un site, selon qu'il est mis en avant ou non. */
+    const val MANY = 30; const val FEW = 6
+    /** Sites à ajouter quand un widget montre une rubrique dont aucun site n'est suivi. */
+    fun missing(zones: List<Int>, followed: List<String>, english: Boolean) = zones.filter { it in 1..3 }.distinct().filter { z -> followed.none { (site(it)?.zone ?: 1) == z } }
+        .flatMap { z -> if (z == 1) congo else (if (english) abroadEnglish else abroad).filter { site(it)?.zone == z } }
 
     fun site(host: String) = sites.firstOrNull { it.host == host }
     /** Rubrique d'un article ; un site ajouté à la main compte comme congolais. */
     fun zone(source: String) = sites.firstOrNull { it.name == source }?.zone ?: 1
 
     /** Articles d'une rubrique. Tout : un du Congo, un d'Afrique, un du Congo, un du monde, et ainsi de suite. */
-    fun pick(all: List<News>, zone: Int, max: Int = 24): List<News> {
-        if (zone in 1..3) return all.filter { zone(it.source) == zone }.take(max)
-        val q = (1..3).map { z -> ArrayDeque(all.filter { zone(it.source) == z }) }; val out = ArrayList<News>()
+    fun pick(all: List<News>, zone: Int, max: Int = 40, stars: Set<String> = emptySet()): List<News> {
+        if (zone == NewsOpt.STARS) return all.filter { it.source in stars }.take(max)
+        val (lead, rest) = all.filter { zone == 0 || zone(it.source) == zone }.partition { it.source in stars }
+        if (zone in 1..3) return front(lead, rest).take(max)
+        val q = (1..3).map { z -> ArrayDeque(rest.filter { zone(it.source) == z }) }; val out = ArrayList<News>()
         while (out.size < max && q.any { it.isNotEmpty() }) for (z in intArrayOf(0, 1, 0, 2)) q[z].removeFirstOrNull()?.let(out::add)
-        return out.take(max)
+        return front(lead, out).take(max)
     }
+
+    /** Un article sur deux vient des médias mis en avant, tant qu'il y en a. */
+    private fun front(lead: List<News>, rest: List<News>) = (0 until maxOf(lead.size, rest.size)).flatMap { listOfNotNull(lead.getOrNull(it), rest.getOrNull(it)) }
 
     fun name(host: String) = sites.firstOrNull { it.host == host }?.name ?: host
 
@@ -65,7 +84,7 @@ object Feeds {
     private fun date(s: String): Long = listOf("EEE, dd MMM yyyy HH:mm:ss Z", "yyyy-MM-dd'T'HH:mm:ssXXX").firstNotNullOfOrNull { f -> runCatching { java.text.SimpleDateFormat(f, java.util.Locale.US).parse(s)!!.time }.getOrNull() } ?: 0L
 
     /** Flux RSS ; seuls les liens https sont gardés. */
-    fun rss(xml: String, source: String): List<News> = xml.split("<item").drop(1).take(12).mapNotNull { raw ->
+    fun rss(xml: String, source: String, max: Int = 12): List<News> = xml.split("<item").drop(1).take(max).mapNotNull { raw ->
         val item = raw.substringBefore("</item>"); val link = https(plain(tag(item, "link"))); val title = plain(tag(item, "title"))
         val pic = Regex("<(?:media:content|media:thumbnail|enclosure)[^>]+url=\"([^\"]+)\"").find(item)?.groupValues?.get(1)
             ?: Regex("<img[^>]+src=\"([^\"]+)\"").find(entities(item))?.groupValues?.get(1)
@@ -84,13 +103,13 @@ object Feeds {
     fun https(u: String) = u.trim().let { if (it.startsWith("http://")) "https://" + it.drop(7) else it }.takeIf { it.startsWith("https://") && ' ' !in it }.orEmpty()
 
     /** Les plus récents d'abord, sans doublon et sans qu'un seul site prenne toute la place. */
-    fun mix(all: List<News>, now: Long, max: Int = 12, perSite: Int = 3): List<News> {
+    fun mix(all: List<News>, now: Long, max: Int = 12, perSite: Int = 3, stars: Set<String> = emptySet()): List<News> {
         val count = HashMap<String, Int>()
         return all.filter { it.time in now - 12 * 86_400_000L..now + 3_600_000L }.sortedByDescending { it.time }.distinctBy { it.title.lowercase() }
-            .filter { n -> count.merge(n.source, 1, Int::plus)!! <= perSite }.take(max)
+            .filter { n -> count.merge(n.source, 1, Int::plus)!! <= if (n.source in stars) MANY else perSite }.take(max)
     }
 
-    fun age(time: Long, now: Long): String { val m = ((now - time) / 60_000).coerceAtLeast(0); return when { m < 2 -> "à l'instant"; m < 60 -> "il y a $m min"; m < 1440 -> "il y a ${m / 60} h"; m < 2880 -> "hier"; else -> "il y a ${m / 1440} j" } }
+    fun age(time: Long, now: Long): String { val m = ((now - time) / 60_000).coerceAtLeast(0); return when { m < 2 -> tr("à l'instant", "just now"); m < 60 -> tr("il y a $m min", "$m min ago"); m < 1440 -> tr("il y a ${m / 60} h", "${m / 60} h ago"); m < 2880 -> tr("hier", "yesterday"); else -> tr("il y a ${m / 1440} j", "${m / 1440} d ago") } }
 }
 
 /** Temps qu'il fait. [code] suit la norme météo mondiale (WMO). */
@@ -99,7 +118,7 @@ data class Weather(val temp: Int, val feels: Int, val code: Int, val day: Boolea
     companion object {
         /** 0 clair, 1 nuages et soleil, 2 couvert, 3 brume, 4 pluie, 5 neige, 6 orage. */
         fun sky(code: Int) = when (code) { 0, 1 -> 0; 2 -> 1; 3 -> 2; 45, 48 -> 3; in 51..67, in 80..82 -> 4; in 71..77, 85, 86 -> 5; in 95..99 -> 6; else -> 1 }
-        fun text(code: Int) = when (sky(code)) { 0 -> "Ciel clair"; 1 -> "Quelques nuages"; 2 -> "Couvert"; 3 -> "Brume"; 4 -> if (code in 51..57) "Bruine" else "Pluie"; 5 -> "Neige"; else -> "Orage" }
+        fun text(code: Int) = when (sky(code)) { 0 -> tr("Ciel clair", "Clear sky"); 1 -> tr("Quelques nuages", "Partly cloudy"); 2 -> tr("Couvert", "Overcast"); 3 -> tr("Brume", "Fog"); 4 -> if (code in 51..57) tr("Bruine", "Drizzle") else tr("Pluie", "Rain"); 5 -> tr("Neige", "Snow"); else -> tr("Orage", "Thunderstorm") }
     }
 }
 
@@ -110,8 +129,8 @@ data class Sport(val next: Match?, val last: Match?, val table: List<Rank>, val 
 
 object Leagues {
     /** Identifiants TheSportsDB. */
-    val all = listOf(4328 to "Premier League", 4334 to "Ligue 1", 4335 to "Liga", 4332 to "Serie A", 4331 to "Bundesliga", 4480 to "Ligue des champions", 4720 to "Ligue des champions CAF", 4429 to "Coupe du monde",
-        4496 to "Coupe d'Afrique des nations", 4481 to "Ligue Europa", 4344 to "Liga Portugal", 4338 to "Pro League belge", 4337 to "Eredivisie", 4668 to "Saudi Pro League")
+    val all get() = listOf(4328 to "Premier League", 4334 to "Ligue 1", 4335 to "Liga", 4332 to "Serie A", 4331 to "Bundesliga", 4480 to tr("Ligue des champions", "Champions League"), 4720 to tr("Ligue des champions CAF", "CAF Champions League"), 4429 to tr("Coupe du monde", "World Cup"),
+        4496 to tr("Coupe d'Afrique des nations", "Africa Cup of Nations"), 4481 to tr("Ligue Europa", "Europa League"), 4344 to "Liga Portugal", 4338 to tr("Pro League belge", "Belgian Pro League"), 4337 to "Eredivisie", 4668 to "Saudi Pro League")
     const val MAX = 4
     /** Championnats suivis par un widget : « 0,2,5 ». Toujours au moins un. */
     fun picks(opt: String) = opt.split(',').mapNotNull { it.trim().toIntOrNull()?.takeIf(all.indices::contains) }.distinct().take(MAX).ifEmpty { listOf(0) }

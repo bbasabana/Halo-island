@@ -1,5 +1,6 @@
 package app.halo.ui
 
+import app.halo.core.tr
 import android.graphics.*
 import app.halo.R
 import kotlin.math.PI
@@ -8,7 +9,7 @@ import kotlin.math.sin
 
 /** Animations de branchement. [t] secondes depuis le branchement ; tout se fige une fois l'island refermée. */
 object ChargeArt {
-    val names = listOf("Liquide", "Énergie", "Orbite")
+    val names get() = listOf(tr("Liquide", "Liquid"), tr("Énergie", "Energy"), tr("Orbite", "Orbit"))
     private val wave = Path(); private val box = RectF(); private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private fun ease(x: Float): Float { val v = x.coerceIn(0f, 1f); return 1 - (1 - v) * (1 - v) * (1 - v) }
     /** Suite de nombres stables entre 0 et 1 : mêmes particules à chaque image, sans mémoire à tenir. */
@@ -20,14 +21,14 @@ object ChargeArt {
         when (style) { 0 -> liquid(c, ink, w, h, t, shown, col); 1 -> energy(c, ink, w, h, t, col); else -> orbit(c, ink, w, h, safe, t, shown, col) }
         val cy = if (safe > 0) (safe + h) / 2 - 2 * d else h / 2; val num = "${(shown * 100 + 0.5f).toInt()}"
         if (style == 2) {
-            val x = -w / 2 + h * 0.98f; ink.text(c, "En charge", x, cy - 11 * d, 18f, Tint.WHITE, Fonts.bold, 0, w / 2 - 22 * d - x); ink.text(c, text, x, cy + 12 * d, 14f, 0xE6FFFFFF.toInt(), Fonts.medium, 0, w / 2 - 22 * d - x)
+            val x = -w / 2 + h * 0.98f; ink.text(c, tr("En charge", "Charging"), x, cy - 11 * d, 18f, Tint.WHITE, Fonts.bold, 0, w / 2 - 22 * d - x); ink.text(c, text, x, cy + 12 * d, 14f, 0xE6FFFFFF.toInt(), Fonts.medium, 0, w / 2 - 22 * d - x)
             return
         }
         // L'éclair arrive en rebondissant.
         val s = 46 * d; val lx = -w / 2 + 20 * d + s / 2; val pop = if (t < 0.6f) 1f + 0.35f * sin((t / 0.6f) * PI.toFloat()) * (1 - t / 0.6f) else 1f + 0.04f * sin(t * 5f); val k = ease(t / 0.3f) * pop
         c.save(); c.scale(k, k, lx, cy); ink.circle(c, lx, cy, s / 2, Color.WHITE); ink.icon(c, R.drawable.ic_bolt, lx, cy, s * 0.68f, 0xFF0B7A3B.toInt().takeIf { col == Tint.GREEN } ?: Color.BLACK); c.restore()
         val pw = ink.measure("%", 18f, Fonts.bold); val rx = w / 2 - 20 * d; ink.text(c, "%", rx, cy + 4 * d, 18f, 0xE6FFFFFF.toInt(), Fonts.bold, 2); val nw = ink.text(c, num, rx - pw - 2 * d, cy, 38f, Tint.WHITE, Fonts.bold, 2)
-        val x = lx + s / 2 + 13 * d; val max = rx - pw - nw - 14 * d - x; ink.text(c, "En charge", x, cy - 10 * d, 17f, Tint.WHITE, Fonts.bold, 0, max); ink.text(c, text, x, cy + 11 * d, 13.5f, 0xE6FFFFFF.toInt(), Fonts.medium, 0, max)
+        val x = lx + s / 2 + 13 * d; val max = rx - pw - nw - 14 * d - x; ink.text(c, tr("En charge", "Charging"), x, cy - 10 * d, 17f, Tint.WHITE, Fonts.bold, 0, max); ink.text(c, text, x, cy + 11 * d, 13.5f, 0xE6FFFFFF.toInt(), Fonts.medium, 0, max)
     }
 
     /** La couleur envahit l'island jusqu'au niveau de la batterie, avec une vague et des bulles. */

@@ -20,9 +20,9 @@ Halo wraps the front camera in an animated island that reacts to calls, messages
 - **Charging and themes:** 3 charging animations and 5 battery/network themes, drawn inside the island.
 - **Quick panel:** torch, ringer, focus, screenshot, timer and lock. Long-press the island to open it.
 - **Home screen:** 9 layouts, 22 built-in widgets, third-party widgets, 10 icon styles and 5 docks.
-- **Live widgets:** news with an in-app reader, weather for up to 4 cities, and 14 football competitions.
+- **Live widgets:** news you can swipe by hand, with an in-app reader and a full list, weather for up to 4 cities, and 14 football competitions.
 - **Screen saver:** 3 animations that run while charging and stop when the phone gets warm.
-- **Lock screen:** 6 clocks and stacked notifications, drawn *in front of* the system keyguard. Your fingerprint, face or PIN is still required.
+- **Lock screen:** 6 clocks with stacked notifications, or a news style with swipeable cards from the outlets you pick, drawn *in front of* the system keyguard. Your fingerprint, face or PIN is still required.
 
 ![Home screen layouts](docs/images/home.png)
 
@@ -41,7 +41,7 @@ Halo wraps the front camera in an animated island that reacts to calls, messages
 
 ## Requirements
 
-Android 10 (API 29) or later. Tested on a Galaxy S24 Ultra running Android 16; reports from other devices are welcome. The interface and code comments are in French.
+Android 10 (API 29) or later. Tested on a Galaxy S24 Ultra running Android 16; reports from other devices are welcome. The interface is available in English and French: it follows the phone language and can be changed in *Halo → Island → Language*. Code comments are in French.
 
 ## Install
 
@@ -64,7 +64,7 @@ On first launch, follow the setup steps to enable the accessibility service (dra
 
 ## Privacy
 
-No account, no ads, no analytics. Notifications are processed in memory and never leave the device. Internet access is used only for the news, weather and sports widgets and for city search. The accessibility service cannot read screen content.
+No account, no ads, no analytics. Notifications are processed in memory and never leave the device. Internet access is used only for news (widget, lock screen and screen saver), weather and sports widgets, and city search. The accessibility service cannot read screen content.
 
 ## Licence
 

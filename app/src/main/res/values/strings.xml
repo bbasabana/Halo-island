@@ -1,0 +1,9 @@
+<resources>
+    <string name="island_about">Halo draws the island at the top of the screen and above the lock screen, and runs the shortcuts you tap (screenshot, lock, panel). Halo receives no events and does not read the content of the screen.</string>
+    <string name="dream">Halo screen saver</string>
+    <string name="wallpaper">Halo live photo</string>
+    <string name="widget_clock">Halo clock</string>
+    <string name="widget_battery">Halo battery</string>
+    <string name="widget_calendar">Halo calendar</string>
+    <string name="widget_photo">Halo photo</string>
+</resources>

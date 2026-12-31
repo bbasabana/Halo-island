@@ -509,7 +509,7 @@ class IslandView(context: Context) : View(context) {
         val hub = s.hub ?: return; val l = -s.w / 2 + 14 * d; val r = s.w / 2 - 14 * d; val top = geo.contentTop * d
         fun tap(a: Float, b: Float, e: Float, f: Float, act: IslandAction) { if (live) hits.add(Hit(RectF(a, b, e, f), act)) }
         // Date et batterie.
-        val pct = "${hub.battery} %"; val col = if (hub.charging) Tint.GREEN else if (hub.battery <= 20) Tint.RED else Tint.WHITE; val hy = top + 15 * d; val bx = r - 6 * d
+        val pct = tr("${hub.battery} %", "${hub.battery}%"); val col = if (hub.charging) Tint.GREEN else if (hub.battery <= 20) Tint.RED else Tint.WHITE; val hy = top + 15 * d; val bx = r - 6 * d
         ink.round(c, bx - 25 * d, hy - 6 * d, bx, hy + 6 * d, 4 * d, 0xFF48484A.toInt()); ink.round(c, bx + 1.5f * d, hy - 2 * d, bx + 3.5f * d, hy + 2 * d, 1 * d, 0xFF48484A.toInt())
         ink.round(c, bx - 23.5f * d, hy - 4.5f * d, bx - 23.5f * d + maxOf(4f, 22 * hub.battery / 100f) * d, hy + 4.5f * d, 2.8f * d, col)
         val pw = ink.text(c, pct, bx - 32 * d, hy, 14f, Tint.WHITE, Fonts.semibold, 2)

@@ -1,15 +1,18 @@
 package app.halo.core
 
-enum class Template(val label: String, val hint: String) {
-    GLASS("Verre liquide", "Recherche, horloges, boutons rapides et tes apps"),
-    MINI("Mini widgets", "De petits widgets au-dessus de tes apps"),
-    INFO("Actu et sport", "La date, l'actualité congolaise, puis le sport"),
-    HOUR("Grande heure", "L'heure en géant, la météo et tes favoris"),
-    CLASSIC("Classique", "Horloge, calendrier, apps clés, puis dossiers"),
-    ULTRA("Ultra widgets", "Un tableau de bord complet dès l'accueil"),
-    FOCUS("Focus", "L'essentiel seulement, le reste dans la bibliothèque"),
-    FOLDERS("Tout rangé", "Chaque app dans son dossier, par thème"),
-    GRID("Grille", "Toutes les apps, sans widget")
+enum class Template(private val fr: String, private val en: String, private val hintFr: String, private val hintEn: String) {
+    GLASS("Verre liquide", "Liquid glass", "Recherche, horloges, boutons rapides et tes apps", "Search, clocks, quick buttons and your apps"),
+    MINI("Mini widgets", "Mini widgets", "De petits widgets au-dessus de tes apps", "Small widgets above your apps"),
+    INFO("Actu et sport", "News and sports", "La date, l'actualité congolaise, puis le sport", "The date, the news, then sports"),
+    HOUR("Grande heure", "Big time", "L'heure en géant, la météo et tes favoris", "Giant time, weather and your favorites"),
+    CLASSIC("Classique", "Classic", "Horloge, calendrier, apps clés, puis dossiers", "Clock, calendar, key apps, then folders"),
+    ULTRA("Ultra widgets", "Ultra widgets", "Un tableau de bord complet dès l'accueil", "A full dashboard on the home screen"),
+    FOCUS("Focus", "Focus", "L'essentiel seulement, le reste dans la bibliothèque", "Only the essentials, the rest in the library"),
+    FOLDERS("Tout rangé", "All tidy", "Chaque app dans son dossier, par thème", "Every app in its folder, by theme"),
+    GRID("Grille", "Grid", "Toutes les apps, sans widget", "All apps, no widgets");
+
+    val label get() = tr(fr, en)
+    val hint get() = tr(hintFr, hintEn)
 }
 
 object Categorizer {
@@ -155,7 +158,7 @@ object LayoutEditor {
         val hit = base.pages[page].firstOrNull { it.covers(c, r) }
         if (item is AppItem && w == 1 && h == 1 && hit != null) {
             val merged: Item? = when (val t = hit.item) {
-                is AppItem -> FolderItem("f_${item.key.hashCode()}_${t.key.hashCode()}", "Dossier", listOf(t.key, item.key))
+                is AppItem -> FolderItem("f_${item.key.hashCode()}_${t.key.hashCode()}", tr("Dossier", "Folder"), listOf(t.key, item.key))
                 is FolderItem -> t.copy(apps = (t.apps + item.key).distinct())
                 else -> null
             }
@@ -225,7 +228,7 @@ object LayoutEditor {
     }
 
     fun renameFolder(l: HomeLayout, id: String, name: String) = l.copy(pages = l.pages.map { p ->
-        p.map { x -> (x.item as? FolderItem)?.takeIf { it.id == id }?.let { x.copy(item = it.copy(name = LayoutCodec.clean(name).ifEmpty { "Dossier" })) } ?: x }
+        p.map { x -> (x.item as? FolderItem)?.takeIf { it.id == id }?.let { x.copy(item = it.copy(name = LayoutCodec.clean(name).ifEmpty { tr("Dossier", "Folder") })) } ?: x }
     })
 
     /** Apps désinstallées : retirées. Les nouvelles vont dans la bibliothèque, sans bousculer l'écran. */

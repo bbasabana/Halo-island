@@ -57,7 +57,7 @@ class IslandController(private val ctx: Context, val view: IslandView, private v
     private fun lines() = unread().take(3).map { n ->
         val hide = n.sensitive && Prefs.hideLocked && Halo.locked; val name = appName(n.pkg); val min = (now() - n.time) / 60_000
         val age = if (min < 1) "maintenant" else if (min < 60) "$min min" else if (min < 1440) "${min / 60} h" else "${min / 1440} j"
-        IslandView.Line(if (hide) name else n.title.ifEmpty { name }, if (hide) "Contenu masqué" else n.text, n.icon, if (hide || n.title == name || n.title.isEmpty()) age else "$name · $age", n.icon?.let { tints.getOrPut(it) { Pics.accent(it) } } ?: Tint.GREY, IslandAction("Ouvrir") { engine.collapse(now()); n.open() })
+        IslandView.Line(if (hide) name else n.title.ifEmpty { name }, if (hide) tr("Contenu masqué", "Content hidden") else n.text, n.icon, if (hide || n.title == name || n.title.isEmpty()) age else "$name · $age", n.icon?.let { tints.getOrPut(it) { Pics.accent(it) } } ?: Tint.GREY, IslandAction(tr("Ouvrir", "Open")) { engine.collapse(now()); n.open() })
     }
 
     private fun appName(p: String) = runCatching { ctx.packageManager.run { getApplicationLabel(getApplicationInfo(p, 0)).toString() } }.getOrDefault("Notification")
@@ -67,7 +67,7 @@ class IslandController(private val ctx: Context, val view: IslandView, private v
         val m = s.main ?: return s
         if (!m.sensitive || !Prefs.hideLocked || !Halo.locked) return s
         val label = m.pkg?.let { p -> runCatching { ctx.packageManager.run { getApplicationLabel(getApplicationInfo(p, 0)).toString() } }.getOrNull() } ?: "Notification"
-        return s.copy(main = m.copy(title = label, text = "Contenu masqué", kind = if (m.kind == Kind.CODE) Kind.MESSAGE else m.kind, actions = emptyList(), art = m.payload ?: m.art, payload = null))
+        return s.copy(main = m.copy(title = label, text = tr("Contenu masqué", "Content hidden"), kind = if (m.kind == Kind.CODE) Kind.MESSAGE else m.kind, actions = emptyList(), art = m.payload ?: m.art, payload = null))
     }
 
     override fun onTap(state: IslandState, side: Boolean) {
@@ -135,19 +135,19 @@ class IslandController(private val ctx: Context, val view: IslandView, private v
         val ringer = audio.ringerMode; val dnd = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
         val battery = ctx.getSystemService(BatteryManager::class.java); val waiting = unread().size
         val tiles = listOf(
-            IslandAction("Lampe", R.drawable.ic_flashlight_on, on(Torch.on), if (Torch.on) "Allumée" else "Éteinte", Tint.YELLOW) { Torch.toggle(ctx) },
-            IslandAction("Son", when (ringer) { AudioManager.RINGER_MODE_NORMAL -> R.drawable.ic_volume_up; AudioManager.RINGER_MODE_VIBRATE -> R.drawable.ic_vibration; else -> R.drawable.ic_volume_off },
-                on(ringer == AudioManager.RINGER_MODE_NORMAL), when (ringer) { AudioManager.RINGER_MODE_NORMAL -> "Sonnerie"; AudioManager.RINGER_MODE_VIBRATE -> "Vibreur"; else -> "Silencieux" }, Tint.GREEN) {
+            IslandAction(tr("Lampe", "Torch"), R.drawable.ic_flashlight_on, on(Torch.on), if (Torch.on) tr("Allumée", "On") else tr("Éteinte", "Off"), Tint.YELLOW) { Torch.toggle(ctx) },
+            IslandAction(tr("Son", "Sound"), when (ringer) { AudioManager.RINGER_MODE_NORMAL -> R.drawable.ic_volume_up; AudioManager.RINGER_MODE_VIBRATE -> R.drawable.ic_vibration; else -> R.drawable.ic_volume_off },
+                on(ringer == AudioManager.RINGER_MODE_NORMAL), when (ringer) { AudioManager.RINGER_MODE_NORMAL -> tr("Sonnerie", "Ring"); AudioManager.RINGER_MODE_VIBRATE -> tr("Vibreur", "Vibrate"); else -> tr("Silencieux", "Silent") }, Tint.GREEN) {
                 audio.ringerMode = if (ringer == AudioManager.RINGER_MODE_NORMAL) AudioManager.RINGER_MODE_VIBRATE else AudioManager.RINGER_MODE_NORMAL
             },
-            IslandAction("Concentration", R.drawable.ic_bedtime, on(dnd), if (dnd) "Activée" else "Désactivée", Tint.INDIGO) {
+            IslandAction(tr("Concentration", "Focus"), R.drawable.ic_bedtime, on(dnd), if (dnd) tr("Activée", "On") else tr("Désactivée", "Off"), Tint.INDIGO) {
                 if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(if (dnd) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY)
                 else { engine.collapse(now()); launch(ctx, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
             },
-            IslandAction("Capture", R.drawable.ic_screenshot, note = "Prendre l'écran", tint = Tint.TEAL, run = global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)),
+            IslandAction(tr("Capture", "Screenshot"), R.drawable.ic_screenshot, note = tr("Prendre l'écran", "Take a screenshot"), tint = Tint.TEAL, run = global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)),
         )
-        return IslandView.Hub(SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date()).replaceFirstChar { it.titlecase() }, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100), battery.isCharging,
-            tiles, listOf(timer(5), timer(15), timer(30)), IslandAction("Verrouiller", R.drawable.ic_lock, run = global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)), IslandAction("Tout vu") { seen() }, lines(), waiting)
+        return IslandView.Hub(SimpleDateFormat(tr("EEEE d MMMM", "EEEE, MMMM d"), Lang.locale).format(Date()).replaceFirstChar { it.titlecase() }, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100), battery.isCharging,
+            tiles, listOf(timer(5), timer(15), timer(30)), IslandAction(tr("Verrouiller", "Lock"), R.drawable.ic_lock, run = global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)), IslandAction(tr("Tout vu", "Mark all seen")) { seen() }, lines(), waiting)
     }
 
     private fun timer(min: Int) = IslandAction("$min min", R.drawable.ic_timer) { engine.collapse(now()); TimerCenter.start(ctx, min * 60_000L) }
@@ -174,7 +174,7 @@ object Torch {
             if (id == null) id = cameraId
             if (cameraId != id || on == enabled) return
             on = enabled
-            if (enabled) Halo.post(IslandEvent("torch", Kind.TORCH, "Lampe torche", "Allumée", actions = listOf(IslandAction("Éteindre", R.drawable.ic_flashlight_on, Role.DESTRUCTIVE) { toggle(Halo.app) })))
+            if (enabled) Halo.post(IslandEvent("torch", Kind.TORCH, tr("Lampe torche", "Torch"), tr("Allumée", "On"), actions = listOf(IslandAction(tr("Éteindre", "Turn off"), R.drawable.ic_flashlight_on, Role.DESTRUCTIVE) { toggle(Halo.app) })))
             else Halo.remove("torch")
             Halo.onEngine?.invoke(); Halo.changed()
         }

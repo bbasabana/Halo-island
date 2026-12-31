@@ -1,5 +1,6 @@
 package app.halo.ui
 
+import app.halo.core.tr
 import android.app.Activity
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
@@ -13,7 +14,10 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.service.dreams.DreamService
 import android.text.format.DateFormat
+import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowInsets
 import app.halo.Halo
 import app.halo.Prefs
@@ -32,7 +36,7 @@ import kotlin.math.sqrt
 /** Écran de veille d'Android : il se lance pendant la charge, quand l'écran s'éteindrait. */
 class StandbyService : DreamService() {
     private var view: StandbyView? = null
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); isInteractive = false; isFullscreen = true; view = StandbyView(this, false) { isScreenBright = false }.also(::setContentView) }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); isInteractive = Prefs.standby == 3; isFullscreen = true; view = StandbyView(this, false) { isScreenBright = false }.also { v -> setContentView(v); v.setOnClickListener { wakeUp() } } }
     override fun onDreamingStarted() { super.onDreamingStarted(); Halo.dream(true); view?.start() }
     override fun onDreamingStopped() { view?.stop(); Halo.dream(false); super.onDreamingStopped() }
     override fun onDetachedFromWindow() { view?.stop(); view = null; super.onDetachedFromWindow() }
@@ -42,7 +46,7 @@ class StandbyService : DreamService() {
 class StandbyActivity : Activity() {
     private lateinit var view: StandbyView
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); Ui.edgeToEdge(window); view = StandbyView(this, true) {}; setContentView(view); view.contentDescription = "Écran de veille, toucher pour fermer"; view.setOnClickListener { finish() }
+        super.onCreate(b); Ui.edgeToEdge(window); view = StandbyView(this, true) {}; setContentView(view); view.contentDescription = tr("Écran de veille, toucher pour fermer", "Screen saver, tap to close"); view.setOnClickListener { finish() }
         if (android.os.Build.VERSION.SDK_INT >= 30) window.insetsController?.hide(WindowInsets.Type.systemBars()) else @Suppress("DEPRECATION") { view.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE }
     }
     override fun onResume() { super.onResume(); Halo.dream(true); view.start() }
@@ -61,24 +65,30 @@ class StandbyView(ctx: Context, private val preview: Boolean, private val dim: (
     private val frame = Runnable { invalidate() }
     private val events = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { read(); invalidate() } }
 
+    private val board = NewsBoard(ink, painter.more); private var turned = 0L
+    private val media get() = Prefs.standby == 3 && board.ready
+    private val changed: () -> Unit = { if (Prefs.standby == 3) invalidate() }
+
     init { setBackgroundColor(Color.BLACK) }
 
     fun start() {
-        if (running) return; running = true; born = SystemClock.uptimeMillis(); last = born
+        if (running) return; running = true; born = SystemClock.uptimeMillis(); last = born; turned = born
+        if (Prefs.standby == 3) { Web.board(); board.wake(); Halo.watch(changed) }
         context.registerReceiver(events, IntentFilter().apply { addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED); addAction(Intent.ACTION_BATTERY_CHANGED); addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) }); read(); invalidate()
     }
-    fun stop() { if (!running) return; running = false; removeCallbacks(frame); runCatching { context.unregisterReceiver(events) } }
+    fun stop() { if (!running) return; running = false; removeCallbacks(frame); Halo.unwatch(changed); runCatching { context.unregisterReceiver(events) } }
 
     private fun read() {
         val i = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
         pct = (i.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)).coerceIn(0, 100); plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
         val left = if (plugged) manager.computeChargeTimeRemaining() else -1; val f = DateFormat.getTimeFormat(context)
-        info = if (!plugged) "" else if (pct >= 100) "Pleine" else if (left > 0) "Pleine à ${f.format(Date(System.currentTimeMillis() + left))}" else "En charge"
+        info = if (!plugged) "" else if (pct >= 100) tr("Pleine", "Full") else if (left > 0) tr("Pleine à ${f.format(Date(System.currentTimeMillis() + left))}", "Full at ${f.format(Date(System.currentTimeMillis() + left))}") else tr("En charge", "Charging")
         alarm = context.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime?.takeIf { it - System.currentTimeMillis() < 86_400_000L }?.let { f.format(Date(it)) }
     }
 
     override fun onDraw(c: Canvas) {
         val now = SystemClock.uptimeMillis(); val age = now - born; val wait = EnergyPolicy.standbyFrameMs(plugged || preview, power.isPowerSaveMode, Halo.thermal); val speed = if (wait == 0L) 0f else EnergyPolicy.standbySpeed(age)
+        if (media) { news(c, now, age, wait == 0L); return }
         phase += (now - last).coerceAtMost(100) / 1000f * speed; last = now
         if (!dimmed && age > 180_000) { dimmed = true; dim() }
         scene(c, width.toFloat(), height.toFloat(), phase, (age / 1600f).coerceAtMost(1f).let { if (wait == 0L) 1f else it })
@@ -88,30 +98,58 @@ class StandbyView(ctx: Context, private val preview: Boolean, private val dim: (
         postDelayed(frame, if (speed > 0f || age < 180_000) wait else (60_000 - age % 60_000).coerceAtLeast(wait) + 40)
     }
 
+    /** Actualité : image fixe, sauf pendant le passage d'un article à l'autre. */
+    private fun news(c: Canvas, now: Long, age: Long, still: Boolean) {
+        val pause = if (age < 180_000) 12_000L else 30_000L
+        if (!dimmed && age > 180_000) { dimmed = true; dim() }
+        if (!holding && now - turned >= pause) { turned = now; board.turn(1) }
+        if (still) board.jump() else board.step(((now - last) / 1000f).coerceIn(0.001f, 0.05f)); last = now; val inn = if (still) 1f else (age / 900f).coerceAtMost(1f)
+        scene(c, width.toFloat(), height.toFloat(), 0f, inn); if (!running) return
+        removeCallbacks(frame); if (board.moving && !still || inn < 1f) postInvalidateOnAnimation() else if (!holding) postDelayed(frame, (pause - (now - turned)).coerceAtLeast(100))
+    }
+
+    private var x0 = 0f; private var y0 = 0f; private var holding = false; private var slid = false; private var vt: VelocityTracker? = null; private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    /** Avec l'actualité, on passe d'un article à l'autre au doigt ; un simple toucher ferme la veille. */
+    @Suppress("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (!media) return super.onTouchEvent(e)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y; slid = false; holding = true; board.jump(); board.grab(); vt = VelocityTracker.obtain() }
+            MotionEvent.ACTION_MOVE -> { val dx = e.x - x0; if (!slid && maxOf(kotlin.math.abs(dx), kotlin.math.abs(e.y - y0)) > slop) slid = true; if (slid) { board.drag(dx / width); last = SystemClock.uptimeMillis(); invalidate() } }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                vt?.addMovement(e); vt?.computeCurrentVelocity(1000); holding = false; turned = SystemClock.uptimeMillis(); last = turned
+                if (slid) board.release((vt?.xVelocity ?: 0f) / width) else if (e.actionMasked == MotionEvent.ACTION_UP) performClick()
+                vt?.recycle(); vt = null; invalidate(); return true
+            }
+        }
+        vt?.addMovement(e); return true
+    }
+
     /** [inn] : apparition, de 0 à 1. */
     fun scene(c: Canvas, w: Float, h: Float, t: Float, inn: Float) {
-        StandbyArt.draw(c, ink, w, h, 6f + t, Prefs.standby, Prefs.accent, inn)
+        val media = media; if (!media) StandbyArt.draw(c, ink, w, h, 6f + t, Prefs.standby, Prefs.accent, inn)
         // Décalage de quelques pixels chaque minute : l'écran ne marque pas.
         val m = System.currentTimeMillis() / 60_000; c.save(); c.translate(sin(m * 1.7f) * 7 * d, cos(m * 1.1f) * 9 * d)
-        val cx = w / 2; val now = System.currentTimeMillis(); val f = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"; val a = inn; val wide = w > h
-        val clock = DateFormat.format(f, now).toString(); var size = 92f; val max = minOf(w * 0.8f, h * 0.9f); val cw = ink.measure(clock, size, serif); if (cw > max) size *= max / cw
-        val y = if (Prefs.standby == 2) h * 0.44f else if (wide) h * 0.36f else h * 0.3f
+        val wide = w > h; val cx = if (media && wide) w * 0.25f else w / 2; val now = System.currentTimeMillis(); val f = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"; val a = inn
+        val clock = DateFormat.format(f, now).toString(); var size = if (media) 78f else 92f; val max = minOf(w * (if (media && wide) 0.4f else 0.8f), h * 0.9f); val cw = ink.measure(clock, size, serif); if (cw > max) size *= max / cw
+        val y = if (media && !wide) h * 0.155f else if (Prefs.standby == 2) h * 0.44f else if (wide) h * 0.36f else h * 0.3f
         ink.text(c, ClockFace.date(now), cx, y - size * 0.72f * d, 17f, Tint.WHITE.fade(0.85f * a), Fonts.medium, 1); ink.text(c, clock, cx, y, size, Tint.WHITE.fade(a), serif, 1)
         val city = Cities.local(); val sky = Web.weather(city.name)?.takeIf { now - it.at < 3 * 3_600_000L }; val wy = y + size * 0.78f * d
-        if (sky != null) { val s = "${sky.temp}°  ${city.name}"; val tw = ink.measure(s, 16f, Fonts.medium); val l = cx - (tw + 34 * d) / 2; painter.more.sky(c, sky.code, sky.day, l + 13 * d, wy, 27 * d); ink.text(c, s, l + 34 * d, wy, 16f, Tint.WHITE.fade(0.9f * a), Fonts.medium) }
-        val low = h - (if (wide) 74 else 128) * d; val b = "$pct %" + if (info.isEmpty()) "" else "  ·  $info"; val bw = ink.measure(b, 15f, Fonts.semibold); val bl = cx - (bw + 36 * d) / 2
+        if (sky != null) { val s = "${sky.temp}°  ${city.label}"; val tw = ink.measure(s, 16f, Fonts.medium); val l = cx - (tw + 34 * d) / 2; painter.more.sky(c, sky.code, sky.day, l + 13 * d, wy, 27 * d); ink.text(c, s, l + 34 * d, wy, 16f, Tint.WHITE.fade(0.9f * a), Fonts.medium) }
+        val low = h - (if (wide) 74 else 128) * d; val b = tr("$pct %", "$pct%") + if (info.isEmpty()) "" else "  ·  $info"; val bw = ink.measure(b, 15f, Fonts.semibold); val bl = cx - (bw + 36 * d) / 2
         Motif.battery(c, ink, bl + 12 * d, low, 11 * d, pct, plugged, Prefs.motif); ink.text(c, b, bl + 36 * d, low, 15f, Tint.WHITE.fade(0.92f * a), Fonts.semibold)
+        if (media) board.cards(c, if (wide) RectF(w * 0.5f, 22 * d, w - 26 * d, h - 22 * d) else RectF(18 * d, wy + 30 * d, w - 18 * d, low - 52 * d), w, a)
         // Nombre de notifications seulement, jamais leur contenu.
-        val n = Halo.notes.size; val extra = listOfNotNull(if (n == 0) null else if (n == 1) "1 notification" else "$n notifications", alarm?.let { "Réveil $it" }).joinToString("  ·  ")
+        val n = Halo.notes.size; val extra = listOfNotNull(if (n == 0) null else if (n == 1) "1 notification" else "$n notifications", alarm?.let { tr("Réveil $it", "Alarm $it") }).joinToString("  ·  ")
         ink.text(c, extra, cx, low - 30 * d, 14f, Tint.WHITE.fade(0.66f * a), Fonts.medium, 1)
-        val sy = h - (if (wide) 34 else 74) * d; ink.text(c, StandbyArt.names[Prefs.standby.coerceIn(0, 2)].uppercase(), cx, sy - 22 * d, 9.5f, Tint.WHITE.fade(if (wide) 0f else 0.45f * a), Fonts.semibold, 1); Motif.signature(c, ink, cx, sy, 15f, Tint.WHITE.fade(0.85f * a))
+        val sy = h - (if (wide) 34 else 74) * d; ink.text(c, StandbyArt.names[Prefs.standby.coerceIn(0, 3)].uppercase(), cx, sy - 22 * d, 9.5f, Tint.WHITE.fade(if (wide) 0f else 0.45f * a), Fonts.semibold, 1); Motif.signature(c, ink, cx, sy, 15f, Tint.WHITE.fade(0.85f * a))
         c.restore()
     }
 }
 
-/** Les trois animations de veille. Aucune allocation par image en dehors des dégradés. */
+/** Les trois animations de veille ; la quatrième, l'actualité, est dessinée par [NewsBoard].  Aucune allocation par image en dehors des dégradés. */
 object StandbyArt {
-    val names = listOf("Soie", "Galaxie", "Sphère")
+    val names get() = listOf(tr("Soie", "Silk"), tr("Galaxie", "Galaxy"), tr("Sphère", "Sphere"), tr("Actualité", "News"))
     private const val LINES = 26; private const val STEPS = 48
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val segs = FloatArray(STEPS * 4)

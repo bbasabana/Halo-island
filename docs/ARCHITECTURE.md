@@ -27,7 +27,7 @@ Les sources traduisent ce qui se passe dans le téléphone en `IslandEvent`. Le 
 
 | Paquet | Rôle |
 |---|---|
-| `core/` | Moteur, ressorts, géométrie, tri des notifications, rangement de l'accueil, lecture des flux |
+| `core/` | Moteur, ressorts, géométrie, tri des notifications, rangement de l'accueil, lecture des flux, langue de l'app (`Lang.kt`) |
 | `island/` | Dessin de l'island et gestes |
 | `service/` | Services Android, sources d'événements, minuteur, réseau, widgets pour les autres écrans d'accueil |
 | `home/` | Écran d'accueil, bibliothèque d'apps, icônes, widgets |
@@ -96,6 +96,8 @@ Les sites WordPress passent par leur API REST, avec le flux RSS en secours. Les 
 | Chauffe modérée (niveau 2) | Animations à 5 images par seconde, actualité et fond figés |
 | Chauffe forte (niveau 3 et plus) | Animations permanentes arrêtées, boussole coupée |
 | Trois plantages en cinq minutes | Mode sûr : ni island, ni widgets tiers, ni écran verrouillé Halo |
+
+L'actualité de l'écran verrouillé et de la veille est dessinée par `ui/NewsBoard.kt`. Les articles sont chargés au plus toutes les 30 minutes, avec ceux des widgets. Entre deux articles, l'image est fixe.
 
 L'écran de veille (`ui/Standby.kt`) suit ses propres règles : 25 images par seconde au plus, 12 si le téléphone tiédit (niveau 1), image fixe sans courant, en économie d'énergie ou dès le niveau 2. Après trois minutes, il ne bouge plus que quinze secondes par minute.
 

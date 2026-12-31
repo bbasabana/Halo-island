@@ -1,21 +1,29 @@
 package app.halo.core
 
-enum class Category(val label: String) {
-    COMMUNICATION("Messages"), SOCIAL("Réseaux"), MEDIA("Photo & vidéo"), MUSIC("Musique"), GAMES("Jeux"),
-    WORK("Productivité"), FINANCE("Finances"), TRAVEL("Voyages"), SHOPPING("Achats"), HEALTH("Santé"),
-    NEWS("Lecture"), TOOLS("Utilitaires"), OTHER("Autres")
+enum class Category(val fr: String, val en: String) {
+    COMMUNICATION("Messages", "Messages"), SOCIAL("Réseaux", "Social"), MEDIA("Photo & vidéo", "Photo & video"), MUSIC("Musique", "Music"), GAMES("Jeux", "Games"),
+    WORK("Productivité", "Productivity"), FINANCE("Finances", "Finance"), TRAVEL("Voyages", "Travel"), SHOPPING("Achats", "Shopping"), HEALTH("Santé", "Health"),
+    NEWS("Lecture", "Reading"), TOOLS("Utilitaires", "Utilities"), OTHER("Autres", "Other");
+
+    val label get() = tr(fr, en)
+
+    companion object {
+        /** Un dossier rangé par Halo suit la langue de l'app ; un nom choisi à la main ne change jamais. */
+        fun folder(name: String) = if (name == "Dossier" || name == "Folder") tr("Dossier", "Folder") else entries.firstOrNull { it.fr == name || it.en == name }?.label ?: name
+    }
 }
 
 data class AppEntry(val key: String, val pkg: String, val label: String, val category: Category)
 
-enum class WidgetType(val label: String, val w: Int, val h: Int) {
-    CLOCK("Horloge", 2, 2), DIGITAL("Heure & date", 4, 2), CALENDAR("Calendrier", 2, 2), BATTERY("Batteries", 2, 2),
-    SMART("Ma journée", 4, 2), MUSIC("Musique", 4, 2), PHOTO("Photo", 2, 2), SYSTEM("Mémoire", 2, 2),
-    CITIES("Heures du monde", 4, 2), SEARCH("Recherche Google", 4, 1),
-    DUO("Deux villes", 2, 2),
-    BIGDATE("Grande date", 4, 2), WEEK("Semaine", 4, 1), WEATHER("Météo", 4, 2), NEWS("Actualité", 4, 3), SPORT("Sport", 4, 3),
-    TOGGLE("Bouton rapide", 1, 1), SOUND("Son", 2, 1), APPS("Mes apps", 4, 1), NOTE("Note", 2, 2), QUOTE("Phrase", 2, 2), COMPASS("Boussole", 2, 2);
+enum class WidgetType(val fr: String, val en: String, val w: Int, val h: Int) {
+    CLOCK("Horloge", "Clock", 2, 2), DIGITAL("Heure & date", "Time & date", 4, 2), CALENDAR("Calendrier", "Calendar", 2, 2), BATTERY("Batteries", "Batteries", 2, 2),
+    SMART("Ma journée", "My day", 4, 2), MUSIC("Musique", "Music", 4, 2), PHOTO("Photo", "Photo", 2, 2), SYSTEM("Mémoire", "Memory", 2, 2),
+    CITIES("Heures du monde", "World clock", 4, 2), SEARCH("Recherche Google", "Google Search", 4, 1),
+    DUO("Deux villes", "Two cities", 2, 2),
+    BIGDATE("Grande date", "Big date", 4, 2), WEEK("Semaine", "Week", 4, 1), WEATHER("Météo", "Weather", 4, 2), NEWS("Actualité", "News", 4, 3), SPORT("Sport", "Sports", 4, 3),
+    TOGGLE("Bouton rapide", "Quick button", 1, 1), SOUND("Son", "Sound", 2, 1), APPS("Mes apps", "My apps", 4, 1), NOTE("Note", "Note", 2, 2), QUOTE("Phrase", "Quote", 2, 2), COMPASS("Boussole", "Compass", 2, 2);
 
+    val label get() = tr(fr, en)
     /** Ces widgets lisent des informations publiques sur Internet. */
     val online get() = this == WEATHER || this == NEWS || this == SPORT
     /** Largeur minimale, en cases. */

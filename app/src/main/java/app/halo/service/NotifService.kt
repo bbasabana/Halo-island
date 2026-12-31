@@ -108,10 +108,10 @@ class NotifService : NotificationListenerService() {
         var reply: ((String) -> Unit)? = null
         val list = when (kind) {
             Kind.CALL_INCOMING -> listOf(
-                IslandAction("Refuser", R.drawable.ic_call_end, Role.DESTRUCTIVE) { if (decline != null) IslandController.send(this, decline) else @Suppress("DEPRECATION", "MissingPermission") runCatching { telecom.endCall() } },
-                IslandAction("Répondre", R.drawable.ic_call, Role.POSITIVE) { if (answer != null) IslandController.send(this, answer) else @Suppress("DEPRECATION", "MissingPermission") runCatching { telecom.acceptRingingCall() } })
+                IslandAction(tr("Refuser", "Decline"), R.drawable.ic_call_end, Role.DESTRUCTIVE) { if (decline != null) IslandController.send(this, decline) else @Suppress("DEPRECATION", "MissingPermission") runCatching { telecom.endCall() } },
+                IslandAction(tr("Répondre", "Answer"), R.drawable.ic_call, Role.POSITIVE) { if (answer != null) IslandController.send(this, answer) else @Suppress("DEPRECATION", "MissingPermission") runCatching { telecom.acceptRingingCall() } })
             Kind.CODE -> Classifier.findCode(text)!!.let { code ->
-                listOf(IslandAction("Copier $code", R.drawable.ic_content_copy, Role.REPLY) { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("code", code)) })
+                listOf(IslandAction(tr("Copier $code", "Copy $code"), R.drawable.ic_content_copy, Role.REPLY) { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("code", code)) })
             }
             else -> actions.take(3).map { a ->
                 val input = a.remoteInputs?.firstOrNull { it.allowFreeFormInput }

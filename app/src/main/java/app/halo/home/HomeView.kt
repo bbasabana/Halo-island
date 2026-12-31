@@ -99,7 +99,31 @@ class HomeView(context: Context) : ViewGroup(context) {
         addUpdateListener { painter.more.slide = it.animatedValue as Float; newsOnPage().forEach { p -> stale.add(p.item.id) }; invalidate() }
         addListener(object : android.animation.AnimatorListenerAdapter() { override fun onAnimationEnd(a: android.animation.Animator) { painter.more.slide = 1f; refreshWidgets() } })
     }
-    fun turnNews() { val n = newsOnPage(); if (n.isEmpty() || slider.isRunning) return; if (painter.more.next(n.map { widgetBox(it) to it.item as WidgetItem })) slider.start() }
+    fun turnNews() { val n = newsOnPage(); if (n.isEmpty() || slider.isRunning || painter.more.held.isNotEmpty()) return; if (painter.more.next(n.map { widgetBox(it) to it.item as WidgetItem })) slider.start() }
+
+    /** Actualité et sport passent aussi au doigt ; le reste de l'écran continue de changer de page. */
+    private var turning: Placed? = null
+    private var glide: android.animation.ValueAnimator? = null
+
+    private fun grab() {
+        val p = hold?.takeIf { !it.dock }?.placed ?: return; val w = p.item as? WidgetItem ?: return
+        if (editing || w.type != WidgetType.NEWS && w.type != WidgetType.SPORT || abs(s0 - s0.roundToInt()) > 0.02f || !painter.more.many(w, widgetBox(p))) return
+        if (slider.isRunning) slider.end()
+        turning = p; painter.more.held = w.id; painter.more.hand = 0f; removeCallbacks(turn)
+    }
+    private fun pull(x: Float) { val p = turning ?: return; val gap = x - x0; painter.more.hand = ((gap - Math.signum(gap) * slop) / widgetBox(p).width()).coerceIn(-1f, 1f); stale.add(p.item.id); invalidate() }
+    private fun release(vx: Float, cancel: Boolean) {
+        val p = turning ?: return; turning = null; val from = painter.more.hand
+        val to = when { cancel -> 0f; vx < -350 * d && from < 0 -> -1f; vx > 350 * d && from > 0 -> 1f; abs(from) > 0.34f -> Math.signum(from); else -> 0f }
+        glide = android.animation.ValueAnimator.ofFloat(from, to).apply {
+            duration = (120 + 260 * abs(to - from)).toLong(); interpolator = android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f)
+            addUpdateListener { painter.more.hand = it.animatedValue as Float; stale.add(p.item.id); invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() { override fun onAnimationEnd(a: android.animation.Animator) { glide = null; painter.more.settle(-to.toInt()); stale.add(p.item.id); invalidate() } }); start()
+        }
+        if (to != 0f) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        // On vient de choisir : le défilement automatique attend plus longtemps.
+        removeCallbacks(turn); if (resumed) postDelayed(turn, REST)
+    }
 
     // --- Boussole : le capteur ne tourne que si elle est à l'écran ---
 
@@ -244,7 +268,7 @@ class HomeView(context: Context) : ViewGroup(context) {
             val x = b.left + g + i % 3 * (m + g * 0.55f); val y = b.top + g + i / 3 * (m + g * 0.55f)
             Apps.icon(context, k, iconPx) { invalidate() }?.let { ink.paint.shader = null; ink.paint.color = Color.BLACK; ink.paint.alpha = (255 * a).toInt(); tmp.set(x, y, x + m, y + m); c.drawBitmap(it, null, tmp, ink.paint); ink.paint.alpha = 255 }
         }
-        label(c, f.name, b, a)
+        label(c, Category.folder(f.name), b, a)
         val n = f.apps.sumOf { k -> Apps.entry(k)?.let { Halo.badge(it.pkg) } ?: 0 }; if (n > 0 && !editing) badge(c, b, n, a)
     }
 
@@ -356,7 +380,7 @@ class HomeView(context: Context) : ViewGroup(context) {
         val p = drag ?: return
         val on = dy < insetTop + 44 * d
         ink.round(c, width / 2f - 74 * d, insetTop + 4 * d, width / 2f + 74 * d, insetTop + 42 * d, 19 * d, if (on) Tint.RED else 0xCC1C1C1E.toInt())
-        ink.text(c, "Retirer", width / 2f, insetTop + 23 * d, 14.5f, Tint.WHITE, Fonts.semibold, 1)
+        ink.text(c, tr("Retirer", "Remove"), width / 2f, insetTop + 23 * d, 14.5f, Tint.WHITE, Fonts.semibold, 1)
         if (!on && dy < dockTop) { val (col, row) = cellAt(p); boxOf(Placed(p.item, col.coerceIn(0, layout.cols - p.w), row.coerceIn(0, layout.rows - p.h), p.w, p.h), tmp); tmp.inset(5 * d, 5 * d); ink.round(c, tmp.left, tmp.top, tmp.right, tmp.bottom, 18 * d, 0x2EFFFFFF) }
         val b = boxOf(p); c.save(); c.translate(dx - b.centerX(), dy - b.centerY() - 14 * d); c.scale(1.12f, 1.12f, b.centerX(), b.centerY())
         when (val i = p.item) {
@@ -422,7 +446,7 @@ class HomeView(context: Context) : ViewGroup(context) {
     }
 
     private fun begin(e: MotionEvent) {
-        if (resumed) { removeCallbacks(turn); postDelayed(turn, TURN) }
+        glide?.end(); if (resumed) { removeCallbacks(turn); postDelayed(turn, TURN) }
         x0 = e.x; y0 = e.y; s0 = scroll.value; axis = 0; long = false; steal = false
         scroll.target = scroll.value.let { if (scroll.atRest) scroll.target else it }; scroll.velocity = 0f
         if (startSizing(e.x, e.y)) { hold = null; pressed = null; steal = true; long = true; return }
@@ -434,7 +458,7 @@ class HomeView(context: Context) : ViewGroup(context) {
     private fun decide(e: MotionEvent) {
         if (axis != 0 || long) return
         val ax = abs(e.x - x0); val ay = abs(e.y - y0)
-        if (ax > slop || ay > slop) { axis = if (ax > ay) 1 else 2; removeCallbacks(longPress); press.target = 1f }
+        if (ax > slop || ay > slop) { axis = if (ax > ay) 1 else 2; removeCallbacks(longPress); press.target = 1f; if (axis == 1) grab() }
     }
 
     @Suppress("ClickableViewAccessibility")
@@ -452,6 +476,7 @@ class HomeView(context: Context) : ViewGroup(context) {
                 }
                 if (long) { val t = hold; if (t != null && hypot(e.x - x0, e.y - y0) > slop) startDrag(t.placed, e.x, e.y); return true }
                 decide(e)
+                if (turning != null) { pull(e.x); return true }
                 if (axis == 1) {
                     var v = s0 - (e.x - x0) / width; val max = layout.pages.size.toFloat()
                     if (v < 0) v *= 0.3f else if (v > max) v = max + (v - max) * 0.3f
@@ -463,6 +488,7 @@ class HomeView(context: Context) : ViewGroup(context) {
                 when {
                     sizing != null -> endSizing(false)
                     drag != null -> endDrag(false)
+                    turning != null -> release(vx, false)
                     axis == 1 -> {
                         val from = s0.roundToInt(); val moved = scroll.value - s0
                         val to = when { vx < -400 * d / 2 -> from + 1; vx > 400 * d / 2 -> from - 1; abs(moved) > 0.4f -> scroll.value.roundToInt(); else -> from }
@@ -473,7 +499,7 @@ class HomeView(context: Context) : ViewGroup(context) {
                 }
                 finish()
             }
-            MotionEvent.ACTION_CANCEL -> { endSizing(true); endDrag(true); if (axis == 1) scroll.target = s0.roundToInt().toFloat(); finish() }
+            MotionEvent.ACTION_CANCEL -> { endSizing(true); endDrag(true); if (turning != null) release(0f, true) else if (axis == 1) scroll.target = s0.roundToInt().toFloat(); finish() }
         }
         return true
     }
@@ -495,5 +521,5 @@ class HomeView(context: Context) : ViewGroup(context) {
 
     fun musicControls(b: RectF) = painter.controls(b)
 
-    private companion object { val LIVE = setOf(WidgetType.NEWS, WidgetType.SPORT, WidgetType.WEATHER); const val TURN = 8000L }
+    private companion object { val LIVE = setOf(WidgetType.NEWS, WidgetType.SPORT, WidgetType.WEATHER); const val TURN = 8000L; const val REST = 20_000L }
 }

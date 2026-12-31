@@ -1,5 +1,6 @@
 package app.halo.wallpaper
 
+import app.halo.core.tr
 import android.content.Context
 import android.graphics.*
 import kotlin.math.exp
@@ -8,7 +9,7 @@ import kotlin.math.sin
 
 /** Anime la photo pendant quelques secondes au réveil, puis se fige : aucun coût ensuite. */
 class PhotoScene(private val ctx: Context) {
-    companion object { val names = listOf("Éveil", "Vagues", "Dérive", "Aurore"); private const val NX = 20; private const val NY = 40 }
+    companion object { val names get() = listOf(tr("Éveil", "Awakening"), tr("Vagues", "Waves"), tr("Dérive", "Drift"), tr("Aurore", "Aurora")); private const val NX = 20; private const val NY = 40 }
 
     private var bmp: Bitmap? = null; private var version = -1
     private var palette = intArrayOf(0xFF5B4BD6.toInt(), 0xFFB04BC8.toInt(), 0xFF2B7BD6.toInt())

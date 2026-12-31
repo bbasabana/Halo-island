@@ -1,5 +1,6 @@
 package app.halo.home
 
+import app.halo.core.tr
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
@@ -24,14 +25,14 @@ import kotlin.math.abs
  * en glissant ; la suite s'ouvre chez l'éditeur, à la demande.
  */
 @SuppressLint("ViewConstructor")
-class Reader(ctx: Context, private val list: List<News>, private var at: Int, height: Int, private val site: (News) -> Unit, private val close: () -> Unit) : FrameLayout(ctx) {
+class Reader(ctx: Context, private val list: List<News>, private var at: Int, height: Int, private val site: (News) -> Unit, private val all: () -> Unit, private val close: () -> Unit) : FrameLayout(ctx) {
     private val d = ctx.resources.displayMetrics.density; private val ink = Ink(ctx); private val serif = Typeface.create("serif", Typeface.BOLD)
     private val photo: View = Photo(); private val title: android.widget.TextView = Ui.text(ctx, "", 23f, Color.WHITE, serif).apply { setLineSpacing(0f, 1.08f) }
     private val from: android.widget.TextView = Ui.text(ctx, "", 13.5f, Tint.GREY, Fonts.medium); private val body: android.widget.TextView = Ui.text(ctx, "", 16.5f, 0xFFE5E5EA.toInt()).apply { setLineSpacing(0f, 1.32f); setPadding(0, ctx.dp(12), 0, ctx.dp(8)) }
     private val hint: android.widget.TextView = Ui.text(ctx, "", 13f, Tint.GREY); private val text: LinearLayout = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(ctx.dp(20), ctx.dp(16), ctx.dp(20), ctx.dp(14)); addView(from); addView(title.apply { setPadding(0, ctx.dp(7), 0, 0) }); addView(body); addView(hint) }
     private val scroll: ScrollView = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(ctx.dp(22)); addView(text) }
     private val page: LinearLayout = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(photo, LinearLayout.LayoutParams(-1, (height * 0.4f).toInt())); addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f)) }
-    private val more: View = Ui.chip(ctx, "Lire la suite", true) { site(list[at]) }.apply { gravity = Gravity.CENTER }
+    private val more: View = Ui.chip(ctx, tr("Lire la suite", "Read more"), true) { site(list[at]) }.apply { gravity = Gravity.CENTER }
     private val card: FrameLayout = Card()
     private val loaded: () -> Unit = { photo.invalidate() }
 
@@ -39,12 +40,13 @@ class Reader(ctx: Context, private val list: List<News>, private var at: Int, he
         setBackgroundColor(0x8C000000.toInt()); setOnClickListener { close() }
         val foot = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dp(16), ctx.dp(8), ctx.dp(16), ctx.dp(16))
-            addView(arrow(180f, "Article précédent") { go(-1) }, LinearLayout.LayoutParams(ctx.dp(46), ctx.dp(46)))
+            addView(arrow(180f, tr("Article précédent", "Previous article")) { go(-1) }, LinearLayout.LayoutParams(ctx.dp(46), ctx.dp(46)))
             addView(more, LinearLayout.LayoutParams(0, ctx.dp(46), 1f).apply { marginStart = ctx.dp(10); marginEnd = ctx.dp(10) })
-            addView(arrow(0f, "Article suivant") { go(1) }, LinearLayout.LayoutParams(ctx.dp(46), ctx.dp(46)))
+            addView(arrow(0f, tr("Article suivant", "Next article")) { go(1) }, LinearLayout.LayoutParams(ctx.dp(46), ctx.dp(46)))
         }
         card.addView(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(page, LinearLayout.LayoutParams(-1, 0, 1f)); addView(foot) }, LayoutParams(-1, -1))
-        card.addView(Ui.icon(ctx, R.drawable.ic_close, Color.WHITE).apply { background = Ui.shape(0x73000000, 18 * d); val p = ctx.dp(8); setPadding(p, p, p, p); contentDescription = "Fermer"; setOnClickListener { close() } }, LayoutParams(ctx.dp(36), ctx.dp(36), Gravity.TOP or Gravity.END).apply { topMargin = ctx.dp(14); marginEnd = ctx.dp(14) })
+        card.addView(Ui.icon(ctx, R.drawable.ic_close, Color.WHITE).apply { background = Ui.shape(0x73000000, 18 * d); val p = ctx.dp(8); setPadding(p, p, p, p); contentDescription = tr("Fermer", "Close"); setOnClickListener { close() } }, LayoutParams(ctx.dp(36), ctx.dp(36), Gravity.TOP or Gravity.END).apply { topMargin = ctx.dp(14); marginEnd = ctx.dp(14) })
+        card.addView(Ui.icon(ctx, R.drawable.ic_list, Color.WHITE).apply { background = Ui.shape(0x73000000, 18 * d); val p = ctx.dp(8); setPadding(p, p, p, p); contentDescription = tr("Toute l'actualité", "All news"); setOnClickListener { all() } }, LayoutParams(ctx.dp(36), ctx.dp(36), Gravity.TOP or Gravity.END).apply { topMargin = ctx.dp(14); marginEnd = ctx.dp(60) })
         addView(card, LayoutParams(-1, height, Gravity.CENTER).apply { marginStart = ctx.dp(18); marginEnd = ctx.dp(18) })
         fill()
     }
@@ -53,8 +55,8 @@ class Reader(ctx: Context, private val list: List<News>, private var at: Int, he
     private fun dp(v: Int) = context.dp(v)
 
     private fun fill() {
-        val n = list[at]; title.text = n.title; from.text = context.getString(R.string.news_from, n.source, Feeds.age(n.time, System.currentTimeMillis()))
-        body.text = n.text.ifEmpty { "Ce site ne donne pas de résumé." }; hint.text = context.getString(R.string.news_more, n.source); photo.invalidate(); scroll.scrollTo(0, 0)
+        val n = list[at]; title.text = n.title; from.text = "${n.source}  ·  ${Feeds.age(n.time, System.currentTimeMillis())}"
+        body.text = n.text.ifEmpty { tr("Ce site ne donne pas de résumé.", "This site does not provide a summary.") }; hint.text = tr("Résumé proposé par ${n.source}. Touche « Lire la suite » pour ouvrir l'article sur son site.", "Summary provided by ${n.source}. Tap “Read more” to open the article on its site."); photo.invalidate(); scroll.scrollTo(0, 0)
         // Les photos voisines sont prêtes avant le geste.
         for (i in intArrayOf(1, -1)) Web.image(list[Math.floorMod(at + i, list.size)].image, MoreWidgets.HERO)
     }

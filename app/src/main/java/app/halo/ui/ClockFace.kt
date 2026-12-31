@@ -1,5 +1,7 @@
 package app.halo.ui
 
+import app.halo.core.Lang
+import app.halo.core.tr
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Path
@@ -11,15 +13,17 @@ import kotlin.math.sin
 
 /** Styles d'horloge communs à l'écran verrouillé et aux widgets. */
 object ClockFace {
-    val names = listOf("Classique", "Fin", "Empilé", "Aiguilles", "Contour", "Duo")
+    val names get() = listOf(tr("Classique", "Classic"), tr("Fin", "Thin"), tr("Empilé", "Stacked"), tr("Aiguilles", "Analog"), tr("Contour", "Outline"), "Duo")
     val colors = listOf(Color.WHITE, 0xFFFFD9A0.toInt(), 0xFFFFB3C7.toInt(), 0xFFB9C8FF.toInt(), 0xFFA8F0D0.toInt(), 0xFFFFE97A.toInt())
-    private val day = SimpleDateFormat("EEEE d MMMM", Locale.getDefault())
+    /** Les formats de date sont refaits seulement quand la langue change. */
+    private class Formats(val locale: Locale) { val day = SimpleDateFormat(tr("EEEE d MMMM", "EEEE, MMMM d"), locale); val name = SimpleDateFormat("EEEE", locale); val short = SimpleDateFormat(tr("d MMM", "MMM d"), locale) }
+    private var made: Formats? = null
+    private val formats: Formats @Synchronized get() = Lang.locale.let { l -> made?.takeIf { it.locale == l } ?: Formats(l).also { made = it } }
 
-    fun date(now: Long, zone: java.util.TimeZone? = null): String = synchronized(day) { day.timeZone = zone ?: java.util.TimeZone.getDefault(); day.format(now) }.replaceFirstChar { it.titlecase() }
+    fun date(now: Long, zone: java.util.TimeZone? = null): String = formats.day.let { day -> synchronized(day) { day.timeZone = zone ?: java.util.TimeZone.getDefault(); day.format(now) } }.replaceFirstChar { it.titlecase() }
 
-    private val dayName = SimpleDateFormat("EEEE", Locale.getDefault()); private val dayShort = SimpleDateFormat("d MMM", Locale.getDefault())
-    fun weekday(now: Long): String = dayName.format(now).replaceFirstChar { it.titlecase() }
-    fun short(now: Long): String = dayShort.format(now)
+    fun weekday(now: Long): String = formats.name.format(now).replaceFirstChar { it.titlecase() }
+    fun short(now: Long): String = formats.short.format(now)
 
     /** Dessine l'heure centrée sur [cx] à partir de [top], pour une largeur [w]. Renvoie le bas du bloc. */
     fun draw(c: Canvas, ink: Ink, cx: Float, top: Float, w: Float, style: Int, color: Int, now: Long, h24: Boolean = true, zone: java.util.TimeZone? = null, place: String = ""): Float {

@@ -3,7 +3,15 @@ package app.halo.core
 import java.util.TimeZone
 
 /** Ville et fuseau horaire. Les noms français couvrent les plus demandées, Android fournit le reste. */
-data class City(val name: String, val zone: String, val lat: Double = 0.0, val lon: Double = 0.0, val land: String = "")
+data class City(val name: String, val zone: String, val lat: Double = 0.0, val lon: Double = 0.0, val land: String = "") {
+    /** Nom affiché. [name] reste la clé enregistrée, quelle que soit la langue. */
+    val label get() = if (Lang.english) ENGLISH[name] ?: name else name
+
+    private companion object {
+        val ENGLISH = "Dar es Salam=Dar es Salaam,Le Cap=Cape Town,Alger=Algiers,Le Caire=Cairo,Addis-Abeba=Addis Ababa,Bruxelles=Brussels,Genève=Geneva,Londres=London,Lisbonne=Lisbon,Athènes=Athens,Moscou=Moscow,Kiev=Kyiv,Montréal=Montreal,Mexico=Mexico City,Dubaï=Dubai,Riyad=Riyadh,Beyrouth=Beirut,Jérusalem=Jerusalem,Téhéran=Tehran,Singapour=Singapore,Pékin=Beijing,Canton=Guangzhou,Séoul=Seoul"
+            .split(',').associate { it.substringBefore('=') to it.substringAfter('=') }
+    }
+}
 
 object Cities {
     private val known = ("Kinshasa=Africa/Kinshasa,Lubumbashi=Africa/Lubumbashi,Goma=Africa/Lubumbashi,Bukavu=Africa/Lubumbashi,Kisangani=Africa/Lubumbashi,Mbuji-Mayi=Africa/Lubumbashi,Matadi=Africa/Kinshasa," +
@@ -23,7 +31,7 @@ object Cities {
     }
 
     private fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().replace('-', ' ')
-    fun search(q: String): List<City> { val t = plain(q.trim()); return if (t.isEmpty()) known else all.filter { plain(it.name).contains(t) }.sortedBy { !plain(it.name).startsWith(t) } }
+    fun search(q: String): List<City> { val t = plain(q.trim()); return if (t.isEmpty()) known else all.filter { plain(it.name).contains(t) || plain(it.label).contains(t) }.sortedBy { !plain(it.label).startsWith(t) } }
     /** Villes trouvées en ligne et choisies : elles s'ajoutent à la liste, avec leur position. */
     private val extra = LinkedHashMap<String, City>()
     fun remember(c: City): City {
@@ -40,7 +48,7 @@ object Cities {
 
     /** Décalage avec ici : « même heure », « +5 h », « -3 h 30 ». */
     fun gap(zone: String, now: Long, here: TimeZone = TimeZone.getDefault()): String {
-        val m = (TimeZone.getTimeZone(zone).getOffset(now) - here.getOffset(now)) / 60_000; if (m == 0) return "Même heure"
+        val m = (TimeZone.getTimeZone(zone).getOffset(now) - here.getOffset(now)) / 60_000; if (m == 0) return tr("Même heure", "Same time")
         val a = kotlin.math.abs(m); return (if (m > 0) "+" else "-") + "${a / 60} h" + if (a % 60 > 0) " ${a % 60}" else ""
     }
 
@@ -50,7 +58,7 @@ object Cities {
     /** « Hier », « Aujourd'hui » ou « Demain » par rapport à ici. */
     fun day(zone: String, now: Long, here: TimeZone = TimeZone.getDefault()): String {
         fun n(z: TimeZone) = Math.floorDiv(now + z.getOffset(now), 86_400_000L)
-        val g = n(TimeZone.getTimeZone(zone)) - n(here); return if (g > 0) "Demain" else if (g < 0) "Hier" else "Aujourd'hui"
+        val g = n(TimeZone.getTimeZone(zone)) - n(here); return if (g > 0) tr("Demain", "Tomorrow") else if (g < 0) tr("Hier", "Yesterday") else tr("Aujourd'hui", "Today")
     }
 
     /** Les deux villes d'un widget double : ici en haut, une autre en bas tant que rien n'est choisi. */

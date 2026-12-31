@@ -1,0 +1,9 @@
+<resources>
+    <string name="island_about">Halo dessine l\'island en haut de l\'écran et au-dessus de l\'écran verrouillé, et exécute les raccourcis que tu touches (capture, verrouillage, volet). Halo ne reçoit aucun événement et ne lit pas le contenu de l\'écran.</string>
+    <string name="dream">Halo, écran de veille</string>
+    <string name="wallpaper">Halo, photo animée</string>
+    <string name="widget_clock">Halo, heure</string>
+    <string name="widget_battery">Halo, batterie</string>
+    <string name="widget_calendar">Halo, calendrier</string>
+    <string name="widget_photo">Halo, photo</string>
+</resources>

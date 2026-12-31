@@ -1,5 +1,7 @@
 package app.halo.ui
 
+import app.halo.core.Lang
+import app.halo.core.tr
 import android.graphics.*
 import app.halo.Prefs
 import app.halo.R
@@ -14,7 +16,7 @@ import kotlin.math.sin
  * celles-ci sont dessinées par Halo, juste à côté.
  */
 object Motif {
-    val names = listOf("Classique", "Informatique", "Sport", "Culture", "Mon pays")
+    val names get() = listOf(tr("Classique", "Classic"), tr("Informatique", "Tech"), "Sport", "Culture", tr("Mon pays", "My country"))
     private val path = Path(); private val clip = Path()
     private const val CODE = 0xFF5CFFA0.toInt(); private const val FIELD = 0xFFFFB02E.toInt(); private const val CLAY = 0xFFFF7A45.toInt(); private const val SAND = 0xFFFFD08A.toInt()
 
@@ -22,7 +24,7 @@ object Motif {
     fun here(): String = runCatching { android.icu.util.TimeZone.getRegion(TimeZone.getDefault().id) }.getOrNull()?.takeIf { it.length == 2 && it[0].isLetter() } ?: Locale.getDefault().country.ifEmpty { "CD" }
     fun country() = Prefs.country.ifEmpty { here() }
     fun flag(iso: String) = iso.uppercase().map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
-    fun land(iso: String): String = Locale.Builder().setRegion(iso).build().getDisplayCountry(Locale.getDefault())
+    fun land(iso: String): String = Locale.Builder().setRegion(iso).build().getDisplayCountry(Lang.locale)
 
     private var flagKey = ""; private var flagArt: Bitmap? = null; private var tones = intArrayOf(Tint.WHITE, Tint.WHITE, Tint.WHITE)
 
