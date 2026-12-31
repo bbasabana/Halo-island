@@ -27,7 +27,7 @@ Les sources traduisent ce qui se passe dans le téléphone en `IslandEvent`. Le 
 
 | Paquet | Rôle |
 |---|---|
-| `core/` | Moteur, ressorts, géométrie, tri des notifications, rangement de l'accueil, lecture des flux, langue de l'app (`Lang.kt`) |
+| `core/` | Moteur, ressorts, géométrie, tri des notifications, rangement de l'accueil, lecture des flux, langue de l'app (`Lang.kt`), déroulement du guide de démarrage (`Guide.kt`) |
 | `island/` | Dessin de l'island et gestes |
 | `service/` | Services Android, sources d'événements, minuteur, réseau, widgets pour les autres écrans d'accueil |
 | `home/` | Écran d'accueil, bibliothèque d'apps, icônes, widgets |
@@ -106,3 +106,11 @@ Les niveaux sont ceux de `PowerManager`. Les règles sont dans `core/CrashGuard.
 ## Threads
 
 L'état partagé se lit et s'écrit sur le thread principal. Le travail de fond passe par `Halo.io` (un thread) et par le réseau (trois threads, plus quatre pendant le chargement de l'actualité). Tous ont la priorité la plus basse et s'arrêtent quand ils n'ont rien à faire.
+
+## Guide de démarrage
+
+`core/Guide.kt` décide de l'étape suivante et de ce qu'il faut montrer quand l'utilisateur revient des réglages sans l'autorisation. `service/Access.kt` lit l'état réel et ouvre l'écran d'Android le plus proche. `ui/SetupActivity.kt` affiche, et `ui/GuideArt.kt` dessine les démonstrations.
+
+Android n'indique pas à une app qu'elle est bloquée par les « paramètres restreints » : l'opération correspondante est illisible pour elle. Le guide le déduit de la version d'Android, de l'origine de l'installation et du retour sans autorisation. L'accès aux notifications passe avant l'accessibilité, car sa page s'ouvre directement sur Halo et le déblocage vaut pour les deux.
+
+Quand l'autorisation arrive, `IslandService` ou `NotifService` rappelle le guide au premier plan. Rien n'est coché à la place de l'utilisateur.

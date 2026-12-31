@@ -123,7 +123,11 @@ fun oval(color: ColorStateList, w: Int, pad: Int) = android.graphics.drawable.In
                 setOnClickListener { pick(i); for (j in 0 until row.childCount) (row.getChildAt(j) as ViewGroup).getChildAt(0).invalidate() }
             }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = c.dp(8) })
         }
-        return HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(row) }
+        return object : HorizontalScrollView(c) {
+            private var placed = false
+            /** Le choix actif est visible dès l'ouverture, même en fin de rangée. */
+            override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(ch, l, t, r, b); if (!placed && r > l) { placed = true; row.getChildAt(selected())?.let { if (it.right > r - l) scrollTo(it.right - (r - l) + c.dp(8), 0) } } }
+        }.apply { isHorizontalScrollBarEnabled = false; addView(row) }
     }
 
     @Suppress("DEPRECATION") fun edgeToEdge(w: Window) {

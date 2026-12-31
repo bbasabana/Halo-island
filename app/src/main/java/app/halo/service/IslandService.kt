@@ -64,7 +64,7 @@ class IslandService : AccessibilityService(), IslandHost {
         Prefs.sp.registerOnSharedPreferenceChangeListener(prefs)
         system = SystemSource(this) { on -> refresh(on) }.also { it.start() }
         TimerCenter.show(); NotifService.instance?.replay()
-        control?.render()
+        control?.render(); app.halo.ui.SetupActivity.comeBack(this)
     }
 
     private fun refresh(screenOn: Boolean) {

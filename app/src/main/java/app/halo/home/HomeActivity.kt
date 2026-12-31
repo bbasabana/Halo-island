@@ -106,7 +106,16 @@ class HomeActivity : Activity(), HomeView.Host {
         super.onResume(); if (english != Lang.english) return recreate()
         // Le réglage a pu changer dans l'app Halo pendant l'absence.
         Prefs.layout?.let(LayoutCodec::decode)?.let { if (it != home.layout) { home.layout = it; rebuildHosted() } }
-        keepAsHome(); lockChoice(); home.resumed = true; Web.refresh(items()); if (wasLocked) home.playEntrance(); wasLocked = false
+        if (SetupActivity.pending(this)) resumeGuide() else { keepAsHome(); lockChoice() }; home.resumed = true; Web.refresh(items()); if (wasLocked) home.playEntrance(); wasLocked = false
+    }
+
+    /** Certains téléphones passent à l'accueil dès qu'il est choisi : le guide revient tout de suite, sinon il se propose une fois. */
+    private fun resumeGuide() {
+        if (Halo.locked || asked) return
+        asked = true; home.postDelayed({ if (!isFinishing && home.resumed && sheet == null && SetupActivity.pending(this)) if (SetupActivity.busy()) SetupActivity.comeBack(this) else bottomSheet { col ->
+            col.addView(Ui.title(this, tr("Terminer la mise en route ?", "Finish setting up?"))); col.addView(Ui.text(this, tr("Il reste quelques étapes, une minute suffit.", "A few steps are left, it takes a minute."), 14.5f, Tint.GREY).apply { setPadding(0, 0, 0, dp(16)) })
+            col.addView(LinearLayout(this).apply { addView(Ui.chip(context, tr("Plus tard", "Later")) { Prefs.setupDone = true; closeSheet() }); addView(Ui.chip(context, tr("Continuer", "Continue"), true) { closeSheet(); startActivity(Intent(context, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) })
+        } }, 500)
     }
 
     /** Ouvert avec « Une seule fois » : Android oublierait ce choix, on propose de le garder. */

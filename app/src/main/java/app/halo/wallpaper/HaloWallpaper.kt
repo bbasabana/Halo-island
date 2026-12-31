@@ -42,3 +42,13 @@ class HaloWallpaper : WallpaperService() {
         }
     }
 }
+
+/** Choix d'une photo par le sélecteur d'Android : Halo ne voit que celle qui est choisie. */
+@Suppress("DEPRECATION") fun pickPhoto(a: android.app.Activity, code: Int) { val i = if (android.os.Build.VERSION.SDK_INT >= 33) Intent(android.provider.MediaStore.ACTION_PICK_IMAGES) else Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE); runCatching { a.startActivityForResult(i, code) } }
+
+/** Ouvre l'aperçu d'Android : le fond n'est remplacé que si l'utilisateur confirme. */
+fun applyWallpaper(a: android.app.Activity) {
+    val c = android.content.ComponentName(a, HaloWallpaper::class.java)
+    runCatching { a.startActivity(Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, c)) }.recoverCatching { a.startActivity(Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) }
+        .onFailure { android.widget.Toast.makeText(a, app.halo.core.tr("Ce téléphone ne propose pas les fonds animés", "This phone does not support live wallpapers"), android.widget.Toast.LENGTH_LONG).show() }
+}

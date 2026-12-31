@@ -34,8 +34,13 @@ class MainActivity : Activity() {
     private val d get() = resources.displayMetrics.density
     private var setup = ""; private var fine = false; private var pickKinds = false; private var pickLand = false; private var landTab = 0; private var pickStars = false
 
+    private val samples: Samples by lazy { Samples(this) { page.postInvalidateOnAnimation(); samples.refresh(page) } }
+
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); Halo.language(); Ui.edgeToEdge(window); window.decorView.setBackgroundColor(Color.BLACK)
+        super.onCreate(b); Halo.language()
+        // Première ouverture : le guide s'affiche tout seul, et reprend où il s'est arrêté.
+        if (b == null && !intent.hasExtra("tab") && SetupActivity.pending(this)) startActivity(Intent(this, SetupActivity::class.java))
+        Ui.edgeToEdge(window); window.decorView.setBackgroundColor(Color.BLACK)
         tab = intent.getIntExtra("tab", b?.getInt("tab") ?: 0)
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroller = ScrollView(this).apply { addView(page); clipToPadding = false; isVerticalScrollBarEnabled = false }
@@ -53,18 +58,17 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putInt("tab", tab) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.hasExtra("tab")) { tab = i.getIntExtra("tab", 0); build() } }
     /** Les aperçus se complètent quand les articles et les photos arrivent. */
-    private val arrived: () -> Unit = { if (tab == 2) refreshSamples(page) }
+    private val arrived: () -> Unit = { if (tab == 2) samples.refresh(page) }
     override fun onResume() { super.onResume(); Halo.watch(arrived); if (state() != setup) build() }
     override fun onPause() { Halo.unwatch(arrived); super.onPause() }
     override fun onDestroy() { demo?.stop(); super.onDestroy() }
 
     // --- État des autorisations ---
 
-    private fun island() = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().split(':').any { ComponentName.unflattenFromString(it) == ComponentName(this, IslandService::class.java) }
-    private fun notifs() = getSystemService(android.app.NotificationManager::class.java).isNotificationListenerAccessGranted(ComponentName(this, NotifService::class.java))
-    private val extras get() = buildList { add(Manifest.permission.ANSWER_PHONE_CALLS); if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT) }
-    private fun more() = extras.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-    private fun launcher() = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
+    private fun island() = Access.island(this)
+    private fun notifs() = Access.notifs(this)
+    private fun more() = Access.calls(this)
+    private fun launcher() = HomeActivity.held(this)
     private fun state() = "${island()}${notifs()}${more()}${launcher()}${Prefs.layout?.hashCode()}"
 
     private fun build() {
@@ -89,11 +93,11 @@ class MainActivity : Activity() {
         header("Halo"); val on = island(); suggestion()
         if (Halo.safeMode) card(head(tr("Mode sûr", "Safe mode")), note(tr("Halo s'est arrêté plusieurs fois de suite. L'island est en pause pour protéger ton téléphone.", "Halo stopped several times in a row. The island is paused to protect your phone.")), Ui.chip(this, tr("Réessayer", "Try again"), true) { Prefs.sp.edit().remove("crashes").apply(); startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); build() })
         if (!on || !notifs() || !more()) {
-            card(head(tr("Mise en route", "Getting started")),
-                step(on, tr("Afficher l'island", "Show the island"), tr("Accessibilité → Applis installées → Halo. Elle sert à dessiner en haut de l'écran ; Halo ne lit pas ce que tu fais.", "Accessibility → Installed apps → Halo. It is used to draw at the top of the screen; Halo does not read what you do.")) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                step(notifs(), tr("Appels, messages, musique", "Calls, messages, music"), tr("Accès aux notifications. Halo les lit seulement pour les afficher : elles ne sont jamais envoyées sur Internet.", "Notification access. Halo only reads them to show them: they are never sent over the Internet.")) { openListener() },
-                step(more(), tr("Écouteurs et appels", "Headphones and calls"), tr("Niveau de batterie Bluetooth, boutons répondre et refuser.", "Bluetooth battery level, answer and decline buttons.")) { requestPermissions(extras.toTypedArray(), 1) },
-                *(if (Build.VERSION.SDK_INT >= 33 && (!on || !notifs())) arrayOf(note(tr("Un réglage est grisé ? Ouvre les infos de Halo, touche ⋮ en haut, puis « Autoriser les paramètres restreints ».", "Is a setting greyed out? Open Halo's app info, tap ⋮ at the top, then “Allow restricted settings”.")), Ui.chip(this, tr("Infos de Halo", "Halo app info")) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }) else emptyArray()))
+            card(head(tr("Mise en route", "Getting started")), note(tr("Halo t'emmène au bon endroit pour chaque autorisation, même si ton téléphone la bloque.", "Halo takes you to the right place for each permission, even if your phone blocks it.")),
+                step(notifs(), tr("Appels, messages, musique", "Calls, messages, music"), tr("Accès aux notifications", "Notification access")) { guide(Step.NOTIFICATIONS) },
+                step(on, tr("Afficher l'island", "Show the island"), tr("Accessibilité", "Accessibility")) { guide(Step.ISLAND) },
+                step(more(), tr("Écouteurs et appels", "Headphones and calls"), tr("Batterie Bluetooth, répondre et refuser", "Bluetooth battery, answer and decline")) { guide(Step.CALLS) },
+                Ui.chip(this, tr("Autoriser pas à pas", "Allow step by step"), true) { guide(if (!notifs()) Step.NOTIFICATIONS else if (!on) Step.ISLAND else Step.CALLS) }.apply { (layoutParams as LinearLayout.LayoutParams).setMargins(0, dp(8), 0, dp(6)) })
         }
         else card(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6)); addView(Ui.icon(context, R.drawable.ic_check, Color.BLACK).apply { background = Ui.shape(Tint.GREEN, 14 * d); setPadding(dp(4), dp(4), dp(4), dp(4)) }, LinearLayout.LayoutParams(dp(28), dp(28))); addView(Ui.text(context, tr("L'island est active", "The island is on"), 16f, Color.WHITE, Fonts.semibold).apply { setPadding(dp(12), 0, 0, 0) }) })
         val stage = FrameLayout(this).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF3A3F7A.toInt(), 0xFF7A4B8C.toInt(), 0xFFC97B63.toInt())).apply { cornerRadius = 26 * d }; clipToOutline = true }
@@ -139,36 +143,18 @@ class MainActivity : Activity() {
     }
 
     private fun languageCard() = card(head("Langue · Language"), Ui.segments(this, listOf(tr("Automatique", "Automatic"), "Français", "English"), listOf("", "fr", "en").indexOf(Prefs.lang).coerceAtLeast(0)) { speak(listOf("", "fr", "en")[it]) },
-        note(tr("Automatique suit la langue du téléphone.", "Automatic follows the phone language.")))
+        note(tr("Automatique suit la langue du téléphone.", "Automatic follows the phone language.")),
+        Ui.row(this, tr("Refaire le guide de démarrage", "Run the setup guide again"), tr("Autorisations, pays, actualité, icônes, écrans", "Permissions, country, news, icons, screens"), R.drawable.ic_refresh) { startActivity(Intent(this, SetupActivity::class.java)) })
 
     /** Thème des icônes de l'island et animation de branchement. */
     private fun themeCard() {
-        val ink = Ink(this); val pct = if (Halo.battery in 1..99) Halo.battery else 80
+        val ink = samples.ink
         card(head(tr("Batterie et réseau", "Battery and network")), note(tr("Choisis ton univers : ces icônes s'affichent dans l'island, de chaque côté de la caméra. Celles de la barre Samsung ne peuvent pas être changées par une app.", "Pick your world: these icons appear in the island, on each side of the camera. Apps cannot change the ones in the system status bar.")),
-            Ui.choices(this, Motif.names.size, 176, 84, { Prefs.motif }, { Motif.names[it] }, { c, i, w, h -> sky(c, ink, w, h); val r = 15 * d; val l = 14 * d; ink.round(c, l, h / 2 - r * 1.35f, w - l, h / 2 + r * 1.35f, r * 1.35f, Color.BLACK); Motif.network(c, ink, l + 30 * d, h / 2, r * 0.72f, 3, i); Motif.battery(c, ink, w - l - 32 * d, h / 2, r * 0.72f, pct, false, i) }) { val was = Prefs.motif; Prefs.motif = it; if (was == 4 || it == 4) again() },
-            *(if (Prefs.motif != 4) emptyArray() else arrayOf<View>(Ui.row(this, "${Motif.flag(Motif.country())}  ${Motif.land(Motif.country())}", if (pickLand) tr("Touche un drapeau ou écris le nom d'un pays", "Tap a flag or type a country name") else tr("Toucher pour changer de pays", "Tap to change country"), if (pickLand) R.drawable.ic_close else R.drawable.ic_chevron_right) { pickLand = !pickLand; again() }, *(if (pickLand) arrayOf<View>(countries()) else emptyArray()))))
+            samples.themes { was -> if (was == 4 || Prefs.motif == 4) again() },
+            *(if (Prefs.motif != 4) emptyArray() else arrayOf<View>(Ui.row(this, "${Motif.flag(Motif.country())}  ${Motif.land(Motif.country())}", if (pickLand) tr("Touche un drapeau ou écris le nom d'un pays", "Tap a flag or type a country name") else tr("Toucher pour changer de pays", "Tap to change country"), if (pickLand) R.drawable.ic_close else R.drawable.ic_chevron_right) { pickLand = !pickLand; again() }, *(if (pickLand) arrayOf<View>(samples.countries(landTab, { landTab = it }) { pickLand = false; again() }) else emptyArray()))))
         card(head(tr("Quand tu branches le chargeur", "When you plug in the charger")), Ui.choices(this, ChargeArt.names.size, 250, 92, { Prefs.chargeStyle }, { ChargeArt.names[it] }, { c, i, w, h -> val p = Path(); Ink.squircle(p, 0f, 0f, w, h, h / 2); c.clipPath(p); c.drawColor(Color.BLACK); c.translate(w / 2, 0f); ChargeArt.draw(c, ink, w, h, 0f, 1.7f, 0.66f, tr("Pleine à 16:32", "Full at 4:32 PM"), i, Motif.accent(Prefs.motif)) }) { Prefs.chargeStyle = it; play(Demo.all[2].make()) },
             note(tr("Touche un style pour le voir en haut de l'écran.", "Tap a style to see it at the top of the screen.")))
     }
-
-    private fun countries(): View {
-        val all = java.util.Locale.getISOCountries().map { it to Motif.land(it) }.sortedBy { plain(it.second) }; val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; val field = Ui.field(this, tr("Rechercher un pays", "Search for a country"))
-        fun flag(iso: String, name: String) = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(3), dp(9), dp(3), dp(9)); contentDescription = name; if (iso == Motif.country()) background = Ui.shape(Tint.FILL, 16 * d)
-            addView(Ui.text(context, Motif.flag(iso), 28f, Color.WHITE).apply { gravity = Gravity.CENTER }); addView(Ui.text(context, name, 12f, Color.WHITE, Fonts.medium).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-            setOnClickListener { Prefs.country = iso; pickLand = false; again() }
-        }
-        fun show(q: String) {
-            box.removeAllViews(); val t = plain(q.trim())
-            // L'Afrique d'abord, le reste du monde à côté ; la recherche couvre tous les pays.
-            if (t.isEmpty()) box.addView(Ui.segments(this, listOf(tr("Afrique", "Africa"), tr("Reste du monde", "Rest of the world")), landTab) { landTab = it; show("") })
-            val some = if (t.isEmpty()) (if (landTab == 0) Lands.africa else Lands.world).toSet() else null
-            box.addView(Ui.grid(this, 4, (if (some != null) all.filter { it.first in some } else all.filter { plain(it.second).contains(t) }.take(12)).map { (iso, name) -> flag(iso, name) }))
-        }
-        field.addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {} override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { show(s.toString()) } override fun afterTextChanged(s: android.text.Editable?) {} }); show("")
-        return LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(field, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(6) }); addView(box) }
-    }
-    private fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
 
     private fun gesture(a: String, b: String) = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(7), 0, dp(7)); addView(Ui.text(context, a, 14.5f, Color.WHITE, Fonts.semibold), LinearLayout.LayoutParams(dp(128), -2)); addView(Ui.text(context, b, 13.5f, Tint.GREY), LinearLayout.LayoutParams(0, -2, 1f)) }
     /** Reconstruit l'onglet sans perdre la position. */
@@ -176,10 +162,8 @@ class MainActivity : Activity() {
 
     private fun play(events: List<IslandEvent>) { if (Halo.onEngine != null) Demo.play(events) else Demo.play(events, demoEngine) { demo?.render() } }
 
-    private fun openListener() {
-        val c = ComponentName(this, NotifService::class.java).flattenToString()
-        runCatching { if (Build.VERSION.SDK_INT >= 30) startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, c)) else error("") }.onFailure { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-    }
+    /** Ouvre le guide sur une autorisation ; il revient ici quand elles sont passées en revue. */
+    private fun guide(at: Step) = startActivity(Intent(this, SetupActivity::class.java).putExtra("at", at.name))
 
     // --- Accueil ---
 
@@ -190,16 +174,16 @@ class MainActivity : Activity() {
         card(head(tr("Écran d'accueil par défaut", "Default home screen")),
             step(mine, "Halo", if (mine) tr("Démarre tout seul, même après un redémarrage", "Starts on its own, even after a restart") else tr("Touche ici : il démarrera tout seul, même après un redémarrage", "Tap here: it will start on its own, even after a restart")) { if (mine) toast(tr("Halo est déjà ton accueil par défaut", "Halo is already your default home screen")) else HomeActivity.choose(this) },
             step(!mine, brand, if (mine) tr("Touche ici, puis choisis-le dans la liste. Ta disposition Halo est gardée.", "Tap here, then pick it from the list. Your Halo layout is kept.") else tr("C'est ton accueil actuel. Il n'est jamais modifié.", "This is your current home screen. It is never modified.")) { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) })
-        val ink = Ink(this); val painter = WidgetPainter(this, ink); val layouts = Template.entries.map { HomeActivity.organize(this, it) }
+        val ink = samples.ink; val layouts = Template.entries.map { HomeActivity.organize(this, it) }
         card(head(tr("Rangement automatique", "Automatic layout")), note(tr("Halo trie tes apps par thème et place les widgets. Choisis un modèle ; tu pourras ensuite tout déplacer au doigt.", "Halo sorts your apps by theme and places the widgets. Pick a layout; you can then move everything by hand.")),
-            Ui.choices(this, layouts.size, 132, 262, { if (Prefs.layout == null) -1 else Prefs.template.ordinal }, { Template.entries[it].label }, { c, i, w, h -> miniature(c, ink, painter, layouts[i], w, h) }) { i ->
+            Ui.choices(this, layouts.size, 132, 262, { if (Prefs.layout == null) -1 else Prefs.template.ordinal }, { Template.entries[it].label }, { c, i, w, h -> samples.miniature(c, layouts[i], w, h) }) { i ->
                 Prefs.sp.edit().putString("layoutPrev", Prefs.layout).apply(); Prefs.template = Template.entries[i]; Prefs.layout = LayoutCodec.encode(HomeActivity.organize(this, Prefs.template)); setup = state(); toast("${Prefs.template.label} : ${Prefs.template.hint}")
             }, Ui.chip(this, tr("Annuler le dernier rangement", "Undo last layout")) { val p = Prefs.sp.getString("layoutPrev", null); if (p == null) toast(tr("Rien à annuler", "Nothing to undo")) else { Prefs.layout = p; Prefs.sp.edit().remove("layoutPrev").apply(); toast(tr("Disposition précédente rétablie", "Previous layout restored")) } }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) })
         val sample = (Apps.dock(this).ifEmpty { Apps.list.take(4).map { it.key } }).take(4)
-        card(head("Dock"), Ui.choices(this, 5, 200, 76, { Prefs.dockStyle }, { listOf(tr("Verre", "Glass"), tr("Nuit", "Night"), tr("Plein", "Solid"), tr("Sans fond", "No background"), tr("Contour", "Outline"))[it] }, { c, i, w, h -> dockSample(c, ink, i, w, h, sample) }) { Prefs.dockStyle = it; Halo.changed() })
+        card(head("Dock"), Ui.choices(this, 5, 200, 76, { Prefs.dockStyle }, { listOf(tr("Verre", "Glass"), tr("Nuit", "Night"), tr("Plein", "Solid"), tr("Sans fond", "No background"), tr("Contour", "Outline"))[it] }, { c, i, w, h -> samples.dockSample(c, i, w, h, sample) }) { Prefs.dockStyle = it; Halo.changed() })
         // Aperçu à la taille réelle de l'écran d'accueil.
-        val sizer = object : View(this) { override fun onDraw(c: Canvas) { sky(c, ink, width.toFloat(), height.toFloat()); val s = minOf(60 * d, resources.displayMetrics.widthPixels / 4 * 0.74f) * Prefs.iconScale; sample.forEachIndexed { i, k -> val x = width * (i + 0.5f) / sample.size; small(c, ink, k, RectF(x - s / 2, height / 2f - s / 2, x + s / 2, height / 2f + s / 2)) } } }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(104)) }
-        card(head(tr("Icônes", "Icons")), Ui.choices(this, Apps.STYLES.size, 132, 132, { Prefs.iconStyle }, { Apps.STYLES[it] }, { c, i, w, h -> iconSample(c, ink, i, w, h, sample) }) { Prefs.iconStyle = it; Apps.clearIcons(); Halo.changed(); sizer.invalidate() },
+        val sizer = object : View(this) { override fun onDraw(c: Canvas) { samples.sky(c, width.toFloat(), height.toFloat()); val s = minOf(60 * d, resources.displayMetrics.widthPixels / 4 * 0.74f) * Prefs.iconScale; sample.forEachIndexed { i, k -> val x = width * (i + 0.5f) / sample.size; samples.small(c, k, RectF(x - s / 2, height / 2f - s / 2, x + s / 2, height / 2f + s / 2)) } } }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(104)) }
+        card(head(tr("Icônes", "Icons")), Ui.choices(this, Apps.STYLES.size, 132, 132, { Prefs.iconStyle }, { Apps.STYLES[it] }, { c, i, w, h -> samples.iconSample(c, i, w, h, sample) }) { Prefs.iconStyle = it; Apps.clearIcons(); Halo.changed(); sizer.invalidate() },
             head(tr("Couleur des icônes monochromes", "Monochrome icon color")).apply { setPadding(0, dp(14), 0, dp(4)) }, Ui.colors(this, { Prefs.iconTint }) { Prefs.iconTint = it; if (!Apps.tinted(Prefs.iconStyle)) Prefs.iconStyle = 7; Apps.clearIcons(); Halo.changed(); again() },
             head(tr("Taille des icônes", "Icon size")).apply { setPadding(0, dp(14), 0, dp(6)) }, sizer, Ui.segments(this, listOf(tr("Petites", "Small"), tr("Normales", "Normal"), tr("Grandes", "Large")), listOf(0.8f, 1f, 1.15f).indexOf(Prefs.iconScale)) { i -> Prefs.iconScale = listOf(0.8f, 1f, 1.15f)[i]; Halo.changed(); again() },
             Ui.slider(this, tr("Ajuster", "Adjust"), 0.65f, 1.25f, Prefs.iconScale) { Prefs.iconScale = it; sizer.invalidate(); Halo.changed() },
@@ -208,58 +192,15 @@ class MainActivity : Activity() {
         card(head("Widgets"), note(tr("Appui long sur un widget : changer le style, la ville, la taille, ou le supprimer. Appui long sur le fond : tout déplacer.", "Long-press a widget to change its style, city or size, or to delete it. Long-press the background to move everything.")))
     }
 
-    private fun sky(c: Canvas, ink: Ink, w: Float, h: Float) {
-        ink.paint.color = Color.BLACK; ink.paint.shader = LinearGradient(0f, 0f, w, h, intArrayOf(0xFF31407F.toInt(), 0xFF8A5396.toInt(), 0xFFE0956F.toInt()), null, Shader.TileMode.CLAMP)
-        val p = Path(); Ink.squircle(p, 0f, 0f, w, h, 20 * d); c.drawPath(p, ink.paint); ink.paint.shader = null; c.clipPath(p)
-    }
-
-    private fun small(c: Canvas, ink: Ink, key: String, b: RectF) { val i = Apps.icon(this, key, ((if (b.width() < 30 * d) 30 else 60) * d).toInt()) { page.postInvalidateOnAnimation(); refreshSamples(page) }; ink.paint.shader = null; ink.paint.color = Color.BLACK; if (i != null) c.drawBitmap(i, null, b, ink.paint) else ink.round(c, b.left, b.top, b.right, b.bottom, b.width() * 0.23f, 0x40FFFFFF) }
-    private fun refreshSamples(v: View) { if (v is ViewGroup) for (i in 0 until v.childCount) refreshSamples(v.getChildAt(i)) else v.invalidate() }
-
-    /** Aperçu fidèle : les vraies apps, rangées par le vrai algorithme. */
-    private fun miniature(c: Canvas, ink: Ink, painter: WidgetPainter, l: HomeLayout, w: Float, h: Float) {
-        sky(c, ink, w, h); ink.round(c, w / 2 - 14 * d, 6 * d, w / 2 + 14 * d, 13 * d, 4 * d, Color.BLACK)
-        val m = 7 * d; val cw = (w - 2 * m) / l.cols; val top = 20 * d; val dockH = 32 * d; val ch = (h - top - dockH - 14 * d) / l.rows; val s = minOf(cw, ch) * 0.7f
-        fun tile(cx: Float, cy: Float) = RectF(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
-        l.pages.first().forEach { p ->
-            val x = m + p.col * cw; val y = top + p.row * ch
-            when (val i = p.item) {
-                is AppItem -> small(c, ink, i.key, tile(x + cw / 2, y + ch / 2))
-                is FolderItem -> { val b = tile(x + cw / 2, y + ch / 2); ink.round(c, b.left, b.top, b.right, b.bottom, s * 0.24f, 0x59FFFFFF); i.apps.take(4).forEachIndexed { n, k -> val q = s * 0.36f; val fx = b.left + s * 0.1f + n % 2 * s * 0.44f; val fy = b.top + s * 0.1f + n / 2 * s * 0.44f; small(c, ink, k, RectF(fx, fy, fx + q, fy + q)) } }
-                is WidgetItem -> { val b = RectF(x + 2 * d, y + 2 * d, x + p.w * cw - 2 * d, y + p.h * ch - 2 * d); painter.draw(c, i.type, b, i.opt, i.id) }
-                else -> {}
-            }
-        }
-        ink.round(c, m, h - dockH - 6 * d, w - m, h - 6 * d, 11 * d, 0x59FFFFFF); val n = l.dock.size
-        l.dock.forEachIndexed { i, k -> small(c, ink, k, tile(m + (w - 2 * m) * (i + 0.5f) / n, h - dockH / 2 - 6 * d)) }
-    }
-
-    private fun dockSample(c: Canvas, ink: Ink, style: Int, w: Float, h: Float, keys: List<String>) {
-        sky(c, ink, w, h); val m = 9 * d
-        when (style) { 0 -> ink.round(c, m, m, w - m, h - m, 18 * d, 0x59FFFFFF); 1 -> ink.round(c, m, m, w - m, h - m, h / 2, 0xD9101012.toInt()); 2 -> { ink.paint.color = 0x4D000000; c.drawRect(0f, m, w, h, ink.paint) }
-            4 -> { ink.stroke.shader = null; ink.stroke.color = 0xB3FFFFFF.toInt(); ink.stroke.strokeWidth = 1.3f * d; val p = Path(); Ink.squircle(p, m, m, w - m, h - m, 18 * d); c.drawPath(p, ink.stroke) } }
-        val s = 32 * d; keys.forEachIndexed { i, k -> val x = m + (w - 2 * m) * (i + 0.5f) / keys.size; small(c, ink, k, RectF(x - s / 2, h / 2 - s / 2, x + s / 2, h / 2 + s / 2)) }
-    }
-
-    private val samples = HashMap<String, Bitmap>()
-    private fun iconSample(c: Canvas, ink: Ink, style: Int, w: Float, h: Float, keys: List<String>) {
-        sky(c, ink, w, h); val s = 44 * d
-        keys.forEachIndexed { i, k ->
-            val id = "$k$style@${Prefs.iconTint}"; val b = samples[id]
-            if (b == null) { Halo.io.execute { val r = Apps.sample(this, k, s.toInt(), style); if (r != null) Halo.ui.post { if (samples.put(id, r) == null) refreshSamples(page) } } }
-            else { val x = w * (0.28f + 0.44f * (i % 2)); val y = h * (0.28f + 0.44f * (i / 2)); c.drawBitmap(b, x - s / 2, y - s / 2, null) }
-        }
-    }
-
     // --- Écran ---
 
     private fun screenTab() {
-        header(tr("Écran", "Screen")); val ink = Ink(this); val board = NewsBoard(ink, WidgetPainter(this, ink).more); val scene = PhotoScene(this).also { it.load() }; val began = SystemClock.uptimeMillis()
+        header(tr("Écran", "Screen")); val ink = samples.ink; val scene = PhotoScene(this).also { it.load() }; val began = SystemClock.uptimeMillis()
         val hero = object : View(this) {
             var t0 = began; private val p = Path()
             override fun onDraw(c: Canvas) {
                 val w = width.toFloat(); val h = height.toFloat(); val t = (SystemClock.uptimeMillis() - t0) / 1000f; Ink.squircle(p, 0f, 0f, w, h, 34 * d); c.clipPath(p)
-                if (Prefs.lockStyle == 1) { paper(c, board, w, h, true); return }
+                if (Prefs.lockStyle == 1) { samples.paper(c, w, h, true); return }
                 scene.draw(c, w, h, t, 0f, Prefs.wallStyle); ClockFace.draw(c, ink, w / 2, 34 * d, w * 0.9f, Prefs.clockStyle, Prefs.clockColor, System.currentTimeMillis())
                 if (t < scene.duration(Prefs.wallStyle)) postInvalidateOnAnimation()
             }
@@ -269,27 +210,20 @@ class MainActivity : Activity() {
         page.addView(hero, LinearLayout.LayoutParams(dp(232), dp(430)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(16) })
         val lead = Prefs.stars.joinToString { Feeds.name(it) }
         card(head(tr("Écran verrouillé", "Lock screen")), Ui.switch(this, tr("Écran verrouillé Halo", "Halo lock screen"), if (island()) tr("Il apparaît quand tu appuies sur Power. Ton empreinte ou ton code reste obligatoire.", "It appears when you press the power button. Your fingerprint or PIN is still required.") else tr("Active d'abord l'island dans le premier onglet.", "Turn on the island in the first tab first."), Prefs.lockScreen) { Prefs.lockTold = true; Prefs.lockScreen = it },
-            Ui.choices(this, 2, 132, 262, { Prefs.lockStyle }, { if (it == 0) tr("Horloge", "Clock") else tr("Actualité", "News") }, { c, i, w, h -> val q = Path(); Ink.squircle(q, 0f, 0f, w, h, 22 * d); c.clipPath(q); if (i == 1) paper(c, board, w, h, true) else { scene.draw(c, w, h, 9f, 0f, Prefs.wallStyle); ClockFace.draw(c, ink, w / 2, 20 * d, w * 0.9f, Prefs.clockStyle, Prefs.clockColor, System.currentTimeMillis()) } }) { Prefs.lockTold = true; Prefs.lockStyle = it; if (it == 1) Web.board(); if (!Prefs.lockScreen) Prefs.lockScreen = true; again() },
+            Ui.choices(this, 2, 132, 262, { Prefs.lockStyle }, { if (it == 0) tr("Horloge", "Clock") else tr("Actualité", "News") }, { c, i, w, h -> samples.lock(c, scene, i == 1, w, h) }) { Prefs.lockTold = true; Prefs.lockStyle = it; if (it == 1) Web.board(); if (!Prefs.lockScreen) Prefs.lockScreen = true; again() },
             Ui.switch(this, tr("Masquer le contenu", "Hide content"), tr("Seul le nom de l'app s'affiche tant que c'est verrouillé", "Only the app name is shown while locked"), Prefs.hideLocked) { Prefs.hideLocked = it })
         card(head(tr("Médias mis en avant", "Featured outlets")), note(tr("Leurs articles s'affichent sur l'écran verrouillé et la veille « Actualité », et ils sont plus nombreux dans tes widgets.", "Their articles appear on the “News” lock screen and screen saver, and take more room in your widgets.")),
             Ui.row(this, lead, if (pickStars) tr("Touche un média pour l'ajouter ou le retirer (5 au maximum)", "Tap an outlet to add or remove it (up to 5)") else tr("Touche ici pour changer", "Tap here to change"), if (pickStars) R.drawable.ic_close else R.drawable.ic_edit) { pickStars = !pickStars; again() }, if (pickStars) outlets() else Space(this))
         card(head(tr("Fond animé", "Live wallpaper")), note(tr("Ta photo s'anime quand l'écran s'allume, puis se fige pour économiser la batterie. Ton fond actuel n'est remplacé que si tu confirmes sur l'écran suivant.", "Your photo moves when the screen turns on, then freezes to save battery. Your current wallpaper is only replaced if you confirm on the next screen.")),
-            LinearLayout(this).apply { addView(Ui.chip(context, if (scene.hasPhoto) tr("Changer de photo", "Change photo") else tr("Choisir une photo", "Choose a photo"), !scene.hasPhoto) { pick() }); addView(Ui.chip(context, tr("Appliquer", "Apply"), scene.hasPhoto) { applyWallpaper() }) },
+            LinearLayout(this).apply { addView(Ui.chip(context, if (scene.hasPhoto) tr("Changer de photo", "Change photo") else tr("Choisir une photo", "Choose a photo"), !scene.hasPhoto) { pickPhoto(this@MainActivity, 3) }); addView(Ui.chip(context, tr("Appliquer", "Apply"), scene.hasPhoto) { applyWallpaper(this@MainActivity) }) },
             LinearLayout(this).apply { setPadding(0, dp(12), 0, dp(4)); PhotoScene.names.forEachIndexed { i, n -> addView(Ui.text(context, n, 14f, if (Prefs.wallStyle == i) Color.BLACK else Color.WHITE, Fonts.semibold).apply { gravity = Gravity.CENTER; background = Ui.shape(if (Prefs.wallStyle == i) Color.WHITE else Tint.FILL, 20 * d)
                 setOnClickListener { Prefs.wallStyle = i; val y = scroller.scrollY; build(); scroller.post { scroller.scrollTo(0, y) }; Halo.changed() } }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { if (i > 0) marginStart = dp(6) }) } })
-        card(head(tr("Horloge", "Clock")), Ui.choices(this, ClockFace.names.size, 118, 132, { Prefs.clockStyle }, { ClockFace.names[it] }, { c, i, w, h -> sky(c, ink, w, h); ClockFace.draw(c, ink, w / 2, 14 * d, w * 0.9f, i, Prefs.clockColor, System.currentTimeMillis()) }) { Prefs.clockStyle = it; hero.invalidate(); Halo.changed() },
-            Ui.choices(this, ClockFace.colors.size, 52, 52, { ClockFace.colors.indexOf(Prefs.clockColor) }, { "" }, { c, i, w, h -> ink.round(c, 0f, 0f, w, h, 18 * d, ClockFace.colors[i]) }) { Prefs.clockColor = ClockFace.colors[it]; hero.invalidate(); refreshSamples(page); Halo.changed() })
+        card(head(tr("Horloge", "Clock")), Ui.choices(this, ClockFace.names.size, 118, 132, { Prefs.clockStyle }, { ClockFace.names[it] }, { c, i, w, h -> samples.sky(c, w, h); ClockFace.draw(c, ink, w / 2, 14 * d, w * 0.9f, i, Prefs.clockColor, System.currentTimeMillis()) }) { Prefs.clockStyle = it; hero.invalidate(); Halo.changed() },
+            Ui.choices(this, ClockFace.colors.size, 52, 52, { ClockFace.colors.indexOf(Prefs.clockColor) }, { "" }, { c, i, w, h -> ink.round(c, 0f, 0f, w, h, 18 * d, ClockFace.colors[i]) }) { Prefs.clockColor = ClockFace.colors[it]; hero.invalidate(); samples.refresh(page); Halo.changed() })
         card(head(tr("Écran de veille animé", "Animated screen saver")), note(tr("Il apparaît quand le téléphone charge et que l'écran s'éteindrait : heure, météo, batterie et nombre de notifications. Sur batterie il ne tourne pas, et il se fige si le téléphone chauffe.", "It appears while the phone is charging, when the screen would turn off: time, weather, battery and number of notifications. It does not run on battery and freezes if the phone gets warm.")),
-            Ui.choices(this, StandbyArt.names.size, 132, 262, { Prefs.standby }, { StandbyArt.names[it] }, { c, i, w, h -> val q = Path(); Ink.squircle(q, 0f, 0f, w, h, 22 * d); c.clipPath(q); c.drawColor(Color.BLACK); if (i == 3) { paper(c, board, w, h, false); return@choices }; StandbyArt.draw(c, ink, w, h, 9f, i, Prefs.accent, 1f); val y = h * (if (i == 2) 0.44f else 0.3f); ink.text(c, android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date()), w / 2, y, 30f, Tint.WHITE, Typeface.create("serif", Typeface.NORMAL), 1); Motif.signature(c, ink, w / 2, h - 18 * d, 8f, Tint.WHITE) }) { Prefs.standby = it; if (it == 3) Web.board() },
+            Ui.choices(this, StandbyArt.names.size, 132, 262, { Prefs.standby }, { StandbyArt.names[it] }, samples::standby) { Prefs.standby = it; if (it == 3) Web.board() },
             LinearLayout(this).apply { setPadding(0, dp(10), 0, dp(4)); addView(Ui.chip(context, tr("Voir en grand", "Full preview"), true) { startActivity(Intent(context, StandbyActivity::class.java)) }); addView(Ui.chip(context, tr("Activer", "Turn on")) { runCatching { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }.onFailure { toast(tr("Cherche « Écran de veille » dans les Paramètres", "Look for “Screen saver” in Settings")) } }) },
             note(tr("Après « Activer », choisis « ${getString(R.string.dream)} ».", "After “Turn on”, choose “${getString(R.string.dream)}”.")))
-    }
-
-    /** Écran « Actualité » en miniature, dessiné comme en grand puis réduit. */
-    private fun paper(c: Canvas, board: NewsBoard, w: Float, h: Float, lock: Boolean) {
-        val k = w / (390 * d); val hh = h / k; val ink = Ink(this); c.save(); c.scale(k, k); val full = 390 * d; if (lock) board.backdrop(c, full, hh, 1f) else c.drawColor(Color.BLACK)
-        val y = ClockFace.draw(c, ink, full / 2, 46 * d, full * 0.72f, 0, if (lock) Prefs.clockColor else Color.WHITE, System.currentTimeMillis()) + 14 * d; val q = RectF(14 * d, y, full - 14 * d, hh - 34 * d)
-        board.card(c, board.article ?: NewsBoard.sample(Feeds.name(Prefs.stars[0])), q, 0f, 1f, ""); c.restore()
     }
 
     private fun outlets() = LinearLayout(this).apply {
@@ -321,13 +255,6 @@ class MainActivity : Activity() {
         card(head(tr("Confidentialité", "Privacy")), note(tr("Tes notifications restent sur ton téléphone. Internet ne sert qu'à l'actualité, à la météo et au sport. Aucun compte, aucune publicité, aucun suivi.", "Your notifications stay on your phone. The Internet is only used for news, weather and sports. No account, no ads, no tracking.")), note(tr("Météo : Open-Meteo. Sport : TheSportsDB. Les articles appartiennent à leurs éditeurs.", "Weather: Open-Meteo. Sports: TheSportsDB. Articles belong to their publishers.")))
     }
     private fun web(u: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }.onFailure { toast(tr("Aucun navigateur trouvé", "No browser found")) } }
-
-    private fun pick() { val i = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES) else Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE); runCatching { startActivityForResult(i, 3) } }
-
-    private fun applyWallpaper() {
-        val c = ComponentName(this, HaloWallpaper::class.java)
-        runCatching { startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, c)) }.recoverCatching { startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) }.onFailure { toast(tr("Ce téléphone ne propose pas les fonds animés", "This phone does not support live wallpapers")) }
-    }
 
     @Deprecated("Deprecated in Java") override fun onActivityResult(req: Int, res: Int, data: Intent?) { if (req == 3 && res == RESULT_OK) data?.data?.let { u -> Photos.save(this, u) { ok -> if (!ok) toast(tr("Photo illisible, essaie-en une autre", "Unreadable photo, try another one")) else if (tab == 2) build() } } }
     override fun onRequestPermissionsResult(r: Int, p: Array<out String>, g: IntArray) { super.onRequestPermissionsResult(r, p, g); build() }

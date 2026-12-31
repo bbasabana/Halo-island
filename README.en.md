@@ -47,6 +47,10 @@ Android 10 (API 29) or later. Tested on a Galaxy S24 Ultra running Android 16; r
 
 Open the downloaded `Halo.apk` on your phone and allow your browser to install unknown apps. On Samsung devices, *Auto Blocker* may prevent the installation: turn it off while installing, then turn it back on. Only download Halo from this repository.
 
+A setup guide opens on first launch. It takes you to the right screen for each permission and comes back once it is granted. If Android shows *Restricted setting*, dismiss the message, open Halo's app info, tap **⋮ → Allow restricted settings**, then try again: the ⋮ menu only appears after that first refusal. The guide shows these steps too.
+
+![Setup guide](docs/images/setup.png)
+
 ## Build
 
 You need JDK 17 or later and Android SDK 36.

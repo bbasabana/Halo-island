@@ -31,7 +31,7 @@ class NotifService : NotificationListenerService() {
     override fun onListenerConnected() {
         instance = this
         media = MediaSource(this, ComponentName(this, NotifService::class.java))
-        replay()
+        replay(); app.halo.ui.SetupActivity.comeBack(this)
     }
 
     override fun onListenerDisconnected() {

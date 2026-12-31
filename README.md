@@ -118,10 +118,26 @@ SHA-256 : 11c575c85e62e165f174c7f30feb89fc734c065a9cc7f4f23f12a270de1bfb12
 
 ### Premier démarrage
 
-1. Ouvre **Halo** et suis « Mise en route ».
-2. Active l'**accessibilité** pour afficher l'island, puis l'**accès aux notifications** pour les appels, les messages et la musique.
-3. Si un réglage est grisé : *Paramètres → Applications → Halo → ⋮ → Autoriser les paramètres restreints*.
-4. Facultatif : choisis Halo comme écran d'accueil. L'onglet « Accueil » permet de revenir à l'ancien à tout moment.
+Ouvre **Halo** : un guide s'affiche et avance une question à la fois. Tout peut être passé, et refait plus tard dans *Halo → Island → Refaire le guide de démarrage*.
+
+1. **Accueil :** Halo devient l'écran d'accueil par défaut, si tu le veux.
+2. **Autorisations :** le guide ouvre le bon écran pour chacune, montre quoi toucher, et revient tout seul dès qu'elle est donnée.
+3. **Goûts :** pays et thème de la batterie, modèle d'accueil, icônes, médias, écran verrouillé, photo animée, écran de veille.
+
+![Guide de démarrage](docs/images/setup.png)
+
+<details>
+<summary>« Paramètre restreint », interrupteur grisé, ou Halo introuvable dans l'accessibilité</summary>
+
+Depuis Android 13, une application installée depuis un fichier est bloquée tant que tu ne l'as pas permise. Le guide détecte la situation et montre ces étapes :
+
+1. Touche une première fois l'interrupteur grisé de Halo et ferme le message. Sans ce refus, le menu ⋮ de l'étape suivante n'apparaît pas.
+2. Ouvre *Paramètres → Applications → Halo → ⋮ → Autoriser les paramètres restreints*, puis confirme avec ton code.
+3. Reviens activer Halo.
+
+Dans l'accessibilité, Halo se trouve sous **Applications installées** sur Samsung, et sous **Applications téléchargées** sur la plupart des autres marques.
+
+</details>
 
 ## Autorisations
 
@@ -132,6 +148,7 @@ SHA-256 : 11c575c85e62e165f174c7f30feb89fc734c065a9cc7f4f23f12a270de1bfb12
 | Téléphone | Répondre et refuser depuis l'island |
 | Bluetooth | Afficher la batterie des écouteurs |
 | Ne pas déranger | Changer la sonnerie et le mode concentration |
+| Batterie sans restriction | Garder l'island ouverte. Demandée seulement sur les marques qui ferment les apps en arrière-plan (Tecno, Infinix, Xiaomi, Oppo, Vivo, Huawei…). |
 | Internet | Actualité (widget, écran verrouillé, veille), météo, sport et recherche de villes |
 
 Halo n'a ni compte, ni publicité, ni mesure d'audience. Le détail de ce qui est lu, gardé et envoyé est dans [PRIVACY.md](PRIVACY.md).
@@ -166,7 +183,7 @@ Gradle trouve le SDK par `ANDROID_HOME`, ou par la ligne `sdk.dir=…` du fichie
 Sans fichier `keystore.properties`, la version `release` est signée avec la clé de debug de ta machine. Android refuse de l'installer par-dessus la version officielle : désinstalle d'abord celle-ci, ce qui efface ses réglages.
 
 ```bash
-./gradlew testDebugUnitTest   # 80 tests, sans téléphone ni émulateur
+./gradlew testDebugUnitTest   # 85 tests, sans téléphone ni émulateur
 ./gradlew lintDebug
 ```
 

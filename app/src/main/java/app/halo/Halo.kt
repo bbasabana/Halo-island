@@ -87,6 +87,9 @@ object Prefs {
     val geometry get() = IslandPrefs(f("scale", 1f), f("width", 0f), f("y", 0f), f("x", 0f))
     /** Langue de l'app : « fr », « en » ou vide pour suivre le téléphone. */
     var lang get() = sp.getString("lang", "").orEmpty(); set(v) = sp.edit().putString("lang", v).apply()
+    /** Guide de démarrage : terminé ou remis à plus tard, et dernière étape affichée. */
+    var setupDone get() = sp.getBoolean("setupDone", false); set(v) = sp.edit().putBoolean("setupDone", v).apply()
+    var setupAt get() = sp.getString("setupAt", null); set(v) = sp.edit().putString("setupAt", v).apply()
     /** La suggestion de langue ne se pose qu'une fois. */
     var langAsked get() = sp.getBoolean("langAsked", false); set(v) = sp.edit().putBoolean("langAsked", v).apply()
     var hideIdle get() = sp.getBoolean("hideIdle", false); set(v) = sp.edit().putBoolean("hideIdle", v).apply()
